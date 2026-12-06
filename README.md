@@ -9,7 +9,7 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Star on GitHub](https://img.shields.io/github/stars/studio2201/shoal?style=social)](https://github.com/studio2201/shoal)
 
-**Shoal** (`shoal@studio2201.github.io`) is a fast, zero-subprocess, Wayland-native **AppIndicator, KStatusNotifierItem (`SNI`), DBusMenu, and Legacy XWayland System Tray** extension for **GNOME Shell 45–50**. It brings crisp top-bar tray icons, native GNOME Shell popup menus, real-time monochrome/contrast Clutter shader effects, and a **3-tab Libadwaita Settings & About dialog** to your desktop.
+**Shoal** (`shoal@studio2201.github.io`) is a fast, zero-subprocess, Wayland-native **AppIndicator, KStatusNotifierItem (`SNI`), DBusMenu, and Legacy XWayland System Tray** extension for **GNOME Shell 51**. It brings crisp top-bar tray icons, native GNOME Shell popup menus, real-time monochrome/contrast Clutter shader effects, and a **3-tab Libadwaita Settings & About dialog** to your desktop.
 
 Derived from [Ubuntu AppIndicator and KStatusNotifierItem Support](https://github.com/ubuntu/gnome-shell-extension-appindicator) (`appindicatorsupport@rgcjonas.gmail.com`) — stripped of legacy subprocess bus scanners (`tools/busAnalyzer.js`), custom pre-ES2022 promise wrappers, and constructor side effects, and engineered under the same strict [`AGENTS.md`](AGENTS.md) Page Rule and EGO standards as [**Kelp**](https://github.com/studio2201/kelp) and [**Reef**](https://github.com/studio2201/reef). Official project artwork is archived in [`brand/`](brand/) (`icon-512.png`, `icon-256.png`, `icon-160.png`, `favicon-64.png`).
 
@@ -58,7 +58,7 @@ gnome-extensions prefs shoal@studio2201.github.io
 
 ## Multi-Distro & `systemd` Integration
 
-Shoal works out of the box across **GNOME Shell 45, 46, 47, 48, 49, and 50** on **Fedora, Debian, Ubuntu, Arch Linux, openSUSE, and NixOS**:
+Shoal works out of the box across **GNOME Shell 51** on **Fedora, Debian, Ubuntu, Arch Linux, openSUSE, and NixOS**:
 
 - **`systemd-logind` Lock & Suspend Lifecycle**: Cleanly releases `org.kde.StatusNotifierWatcher` / `org.freedesktop.StatusNotifierWatcher`, unexports `/StatusNotifierWatcher`, cancels in-flight `Gio.Cancellable` D-Bus calls, and removes all panel buttons and `Shell.TrayManager` icons on screen lock (`unlock-dialog`) or disable, then re-acquires and re-scans on unlock.
 - **Safe Coexistence with Pre-Installed `appindicatorsupport@rgcjonas.gmail.com`**: Uses clean D-Bus name ownership (`ALLOW_REPLACEMENT | REPLACE`) without race loops or log spam.
