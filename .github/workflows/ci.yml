@@ -76,6 +76,22 @@ jobs:
           test -f "$HOME/.local/share/gnome-shell/extensions/shoal@studio2201.github.io/extension.js"
           test -f "$HOME/.local/share/gnome-shell/extensions/shoal@studio2201.github.io/metadata.json"
 
+      - name: Verify version consistency
+        run: |
+          NAME=$(jq -r '.["version-name"]' extension/metadata.json)
+          VER=$(jq -r .version extension/metadata.json)
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME#v}"
+            if [ "$TAG" != "$NAME" ]; then
+              echo "::error::tag $GITHUB_REF_NAME does not match version-name $NAME"; exit 1
+            fi
+          fi
+          EXPECT=$(( ${NAME%%.*} * 100 + $(echo "$NAME" | cut -d. -f2) * 10 + $(echo "$NAME" | cut -d. -f3) ))
+          if [ "$VER" != "$EXPECT" ]; then
+            echo "::error::integer version $VER != $EXPECT for $NAME"; exit 1
+          fi
+          if [ "$VER" -le 0 ]; then echo "::error::version must be positive"; exit 1; fi
+
       - name: Upload EGO extension zip artifact
         uses: actions/upload-artifact@v6
         with:
