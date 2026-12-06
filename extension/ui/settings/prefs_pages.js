@@ -35,7 +35,7 @@ function add_link_row(group, title, subtitle, button_label, url, fallback_url = 
     group.add(row);
 }
 
-export function build_about_page(version_name = 'v1.4.0') {
+export function build_about_page(version_name = 'v1.6.0') {
     const page = new Adw.PreferencesPage({
         title: 'About & Support',
         icon_name: 'help-about-symbolic',
