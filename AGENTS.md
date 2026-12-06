@@ -16,7 +16,7 @@ Shoal (`shoal@studio2201.github.io`) is built on four uncompromising engineering
 
 ---
 
-## 2. The Page Rule & Directory Density (Enforced by `tests/verify.js`)
+## 2. The Page Rule & Directory Density (Enforced by `tests/test_refusal.js`)
 
 - **File Line Bounds**: Every `.js` source file in the repository (`extension/`, `tests/`) **must** be between **16 and 256 lines** (`16..=256`), and every line **must** be at most **200 characters** (`<= 200`).
 - **Directory Density**: Every directory in the repository (`root`, `tests/`, `extension/`, and all subdirectories) **must** contain **at most 8 visible entries** (`<= 8`).
@@ -27,24 +27,24 @@ Shoal (`shoal@studio2201.github.io`) is built on four uncompromising engineering
 
 ---
 
-## 3. Process-Boundary & GNOME Shell / EGO Lifecycle Invariants (`tests/verify.js`)
+## 3. Process-Boundary & GNOME Shell / EGO Lifecycle Invariants (`tests/test_refusal.js`)
 
 - **ES2022 Strictness**: Zero `var` declarations (`const`/`let` only) and zero loose equality operators (`===`/`!==` only).
-- **Process Boundary Separation**: `extension/prefs.js` runs in the GTK4 `gnome-extensions-app` process. Neither `prefs.js` nor any module in its import chain (`tray/dbus_specs.js`, `ui/icon_style.js`, `ui/settings/color.js` | `16..=256` | CSS color parser, sRGB relative luminance calculator, and 6-extension `SUITE_COLOR_TARGETS` sync
+- **Process Boundary Separation**: `shell/prefs.js` runs in the GTK4 `gnome-extensions-app` process. Neither `prefs.js` nor any module in its import chain (`tray/dbus_specs.js`, `ui/icon_style.js`, `ui/settings/color.js` | `16..=256` | CSS color parser, sRGB relative luminance calculator, and 6-extension `SUITE_COLOR_TARGETS` sync
 `ui/settings/gsettings.js`, `ui/settings/prefs_pages.js`) may import compositor-only typelibs (`gi://Meta`, `gi://Clutter`, `gi://St`, `gi://Shell`, `resource:///org/gnome/shell/*`).
-- **Deterministic EGO Teardown**: `extension/extension.js` performs zero top-level work at import time and deterministically cleans up all `Gio.bus_own_name_on_connection` handles, `Gio.bus_watch_name_on_connection` watchers, exported D-Bus objects, `Gio.Cancellable` instances, named `GLib` timers, panel buttons, and `Shell.TrayManager` instances on `disable()`.
+- **Deterministic EGO Teardown**: `shell/extension.js` performs zero top-level work at import time and deterministically cleans up all `Gio.bus_own_name_on_connection` handles, `Gio.bus_watch_name_on_connection` watchers, exported D-Bus objects, `Gio.Cancellable` instances, named `GLib` timers, panel buttons, and `Shell.TrayManager` instances on `disable()`.
 
 ---
 
 ## 4. Functional Page Map
 
 ### Verification & Test Suite (`tests/` — 1 page)
-- [`tests/verify.js`](tests/verify.js): Zero-dependency GJS architectural lint, Page Rule (`16..=256` lines, `<= 8` entries/dir), process-boundary check, GTK4/Libadwaita Preferences inspection, and headless behavioral test suite (`gjs -m tests/verify.js`).
+- [`tests/test_refusal.js`](tests/test_refusal.js): Zero-dependency GJS architectural lint, Page Rule (`16..=256` lines, `<= 8` entries/dir), process-boundary check, GTK4/Libadwaita Preferences inspection, and headless behavioral test suite (`gjs -m tests/test_refusal.js`).
 
 ### GNOME Shell Extension (`extension/` — 11 JS pages across 2 domain trees)
 - **Root Entrypoints**:
-  - [`extension/extension.js`](shell/extension.js): `ShoalExtension extends Extension` EGO lifecycle entrypoint.
-  - [`extension/prefs.js`](shell/prefs.js): `ShoalPreferences extends ExtensionPreferences` 3-tab GTK4 / Libadwaita preferences UI.
+  - [`shell/extension.js`](shell/extension.js): `ShoalExtension extends Extension` EGO lifecycle entrypoint.
+  - [`shell/prefs.js`](shell/prefs.js): `ShoalPreferences extends ExtensionPreferences` 3-tab GTK4 / Libadwaita preferences UI.
 - **StatusNotifier & Legacy Tray Engine (`extension/tray/` — 6 pages)**:
   - [`watcher.js`](shell/tray/watcher.js): `org.kde.StatusNotifierWatcher` / `org.freedesktop.StatusNotifierWatcher` D-Bus service, async `ListNames` scanner, and top-bar indicator lifecycle coordinator.
   - [`item_proxy.js`](shell/tray/item_proxy.js): Async `StatusNotifierItem` (`org.kde` / `org.ayatana` / `org.freedesktop`) property reader, signal subscriber, and click/scroll dispatcher.
