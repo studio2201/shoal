@@ -1,4 +1,4 @@
-# Makefile — assemble, pack, verify and install the extension.
+# Makefile - assemble, pack, verify and install the extension.
 UUID    := shoal@studio2201.github.io
 NAME    := shoal
 DIST    := dist
@@ -11,15 +11,14 @@ build:
 	@mkdir -p $(DIST)/schemas $(DIST)/ui
 	@cp -r core $(DIST)/core
 	@cp -r shell/. $(DIST)/shell/
-	@rm -f $(DIST)/shell/extension.js $(DIST)/shell/prefs.js
-	@rm -rf $(DIST)/shell/brand $(DIST)/shell/schemas $(DIST)/shell/icons
+	@rm -rf $(DIST)/shell/brand
 	@rm -f $(DIST)/shell/ui/*.css
 	@cp shell/schemas/*.gschema.xml $(DIST)/schemas/
 	@cp shell/ui/*.css $(DIST)/ui/
 	@if [ -d shell/icons ]; then mkdir -p $(DIST)/icons; cp shell/icons/*.svg $(DIST)/icons/; fi
 	@cp metadata.json $(DIST)/metadata.json
-	@cp shell/extension.js $(DIST)/extension.js
-	@cp shell/prefs.js $(DIST)/prefs.js
+	@echo 'export { default } from "./shell/extension.js";' > $(DIST)/extension.js
+	@echo 'export { default } from "./shell/prefs.js";' > $(DIST)/prefs.js
 pack: build
 	@cd $(DIST) && gnome-extensions pack . --force --out-dir=$(CURDIR)/$(DIST) --extra-source=core --extra-source=shell --extra-source=ui $(if $(wildcard $(DIST)/icons),--extra-source=icons) --schema=$(SCHEMA)
 test:

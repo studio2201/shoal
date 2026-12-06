@@ -102,6 +102,7 @@ function verify_page_rules_and_lint(js_files, dirs) {
         for (const name of visible) {
             if (dir_path === REPO_ROOT && name === 'core') continue;
             if (dir_path === REPO_ROOT && name === 'core') continue;
+            if (dir_path === REPO_ROOT && name === 'core') continue;
             const stem = (name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name).toLowerCase();
             assert(!BANNED_STEMS.has(stem), `Banned generic name '${name}' in ${dir_path}`);
         }
@@ -151,8 +152,38 @@ function verify_process_boundaries_and_invariants() {
     assert(!/new Gtk\.Label\(\{[^}]*&amp;/s.test(prefs_pages), 'Gtk.Label must not contain raw &amp; without use_markup');
 }
 
+
+function verify_installed_layout() {
+    const dist = GLib.build_filenamev([REPO_ROOT, 'dist']);
+    if (!Gio.File.new_for_path(dist).query_exists(null)) return;
+    const pattern = /(?:from|import\()\s*['"](\.[^'"]+)['"]/g;
+    const stack = [dist];
+    while (stack.length > 0) {
+        const dir = stack.pop();
+        const enumerator = Gio.File.new_for_path(dir).enumerate_children(
+            'standard::name,standard::type', Gio.FileQueryInfoFlags.NONE, null);
+        for (let info; (info = enumerator.next_file(null)) !== null;) {
+            const name = info.get_name();
+            if (name.startsWith('.')) continue;
+            const full = GLib.build_filenamev([dir, name]);
+            if (info.get_file_type() === Gio.FileType.DIRECTORY) {
+                stack.push(full);
+                continue;
+            }
+            if (!name.endsWith('.js')) continue;
+            for (const match of read_text(full).matchAll(pattern)) {
+                const target = Gio.File.new_for_path(full).get_parent().resolve_relative_path(match[1]);
+                assert(target.query_exists(null),
+                    'the installed layout does not resolve ' + match[1] + ' from ' + name);
+            }
+        }
+        enumerator.close(null);
+    }
+}
+
 const js_files = [], dirs = [];
 walk_repo(REPO_ROOT, js_files, dirs);
 verify_page_rules_and_lint(js_files, dirs);
 verify_process_boundaries_and_invariants();
+verify_installed_layout();
 print(`OK: verified ${js_files.length} JS pages across ${dirs.length} directories against the shape ladder.`);
