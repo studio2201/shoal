@@ -35,18 +35,12 @@ function add_link_row(group, title, subtitle, button_label, url, fallback_url = 
     group.add(row);
 }
 
-export function build_about_page(version_name = 'v1.6.1') {
-    const page = new Adw.PreferencesPage({
-        title: 'About & Support',
-        icon_name: 'help-about-symbolic',
-    });
-
+function add_header_group(page, version_name) {
     const header_group = new Adw.PreferencesGroup({
         title: 'Shoal — Wayland-Native AppIndicator &amp; System Tray for GNOME 45–50',
         description: 'Zero-subprocess KStatusNotifierItem, Ayatana AppIndicator, DBusMenu, and XWayland legacy ' +
             'system tray integration designed to pair with Kelp and Reef.',
     });
-
     const ver_row = new Adw.ActionRow({
         title: 'Shoal Release Version',
         subtitle: 'Zero-subprocess, zero-telemetry StatusNotifierWatcher extension for GNOME Shell',
@@ -56,7 +50,6 @@ export function build_about_page(version_name = 'v1.6.1') {
         label: `v${clean_ver}`, valign: Gtk.Align.CENTER, css_classes: ['monospace'],
     }));
     header_group.add(ver_row);
-
     const lic_row = new Adw.ActionRow({
         title: 'Open-Source License',
         subtitle: 'Derived from Ubuntu AppIndicator Support (rgcjonas, Canonical Ltd., &amp; contributors)',
@@ -66,13 +59,14 @@ export function build_about_page(version_name = 'v1.6.1') {
     }));
     header_group.add(lic_row);
     page.add(header_group);
+}
 
+function add_support_group(page) {
     const support_group = new Adw.PreferencesGroup({
         title: 'Support &amp; Community',
         description: 'If Shoal improves your daily workflow alongside Kelp and Reef, starring the repository or ' +
             'sponsoring development helps keep GNOME 45–50 support fast and rock-solid.',
     });
-
     add_link_row(
         support_group,
         'Star Shoal on GitHub',
@@ -102,7 +96,15 @@ export function build_about_page(version_name = 'v1.6.1') {
         'Report Issue',
         'https://github.com/studio2201/shoal/issues',
     );
-
     page.add(support_group);
+}
+
+export function build_about_page(version_name = 'v1.6.1') {
+    const page = new Adw.PreferencesPage({
+        title: 'About & Support',
+        icon_name: 'help-about-symbolic',
+    });
+    add_header_group(page, version_name);
+    add_support_group(page);
     return page;
 }
