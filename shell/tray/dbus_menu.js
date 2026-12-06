@@ -13,7 +13,7 @@ function unpack_prop(props, key, def = null) {
     return unpack_variant(props[key], def);
 }
 
-export function strip_mnemonic_underscores(label) {
+function strip_mnemonic_underscores(label) {
     if (typeof label !== 'string' || !label) return '';
     return label.replace(/__|(^|[\s(])_([A-Za-z0-9])/g, (_m, p1, p2) => (p2 ? `${p1}${p2}` : '_'));
 }
