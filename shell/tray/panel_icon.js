@@ -38,7 +38,7 @@ function find_theme_file(theme_path, icon_name) {
     } else if (theme_path) {
         outer: for (const sub of ICON_SUBDIRS) {
             for (const ext of ICON_EXTS) {
-                const full = sub ? GLib.build_filenamev([theme_path, sub, `${icon_name}${ext}`]) : GLib.build_filenamev([theme_path, `${icon_name}${ext}`]);
+                const full = GLib.build_filenamev([theme_path, ...(sub ? [sub] : []), `${icon_name}${ext}`]);
                 if (GLib.file_test(full, GLib.FileTest.IS_REGULAR)) {
                     found = Gio.File.new_for_path(full);
                     break outer;

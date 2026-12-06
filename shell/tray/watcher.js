@@ -182,18 +182,17 @@ export class TrayWatcher {
     }
 
     _bind_settings() {
+        const st = this.ext_settings;
         for (const k of ['tray-pos', 'tray-order']) {
             if (this.ext_settings.settings_schema?.has_key(k)) {
-                this._signals.push([this.ext_settings, this.ext_settings.connect(`changed::${k}`, () => this._relayout_icons())]);
+                this._signals.push([st, st.connect(`changed::${k}`, () => this._relayout_icons())]);
             }
         }
-        const style_keys = [
-            'compact-mode', 'icon-size', 'icon-opacity', 'icon-saturation',
-            'icon-brightness', 'icon-contrast', 'show-settings-in-menu', 'attention-color-rgba',
-        ];
+        const style_keys = ['compact-mode', 'icon-size', 'icon-opacity', 'icon-saturation',
+            'icon-brightness', 'icon-contrast', 'show-settings-in-menu', 'attention-color-rgba'];
         for (const k of style_keys) {
             if (this.ext_settings.settings_schema?.has_key(k)) {
-                this._signals.push([this.ext_settings, this.ext_settings.connect(`changed::${k}`, () => this._refresh_all_icons())]);
+                this._signals.push([st, st.connect(`changed::${k}`, () => this._refresh_all_icons())]);
             }
         }
         if (this.ext_settings.settings_schema?.has_key('legacy-tray-enabled')) {

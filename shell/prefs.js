@@ -187,7 +187,7 @@ function build_icons_page(ext_settings, settings, signals) {
     const match_preset = (color) => BORDER_PRESETS.findIndex(([, c]) => format_rgba(parse_rgba(c)) === color);
     const init_idx = match_preset(settings.attention_color_rgba());
     const [preset_row, preset_combo] = make_combo_row(
-        'Quick Color Presets', 'One-click presets matching Kelp, Reef, Coral, Seabed, and Tide',
+        'Quick Color Presets', 'One-click presets matching Kelp, Reef, Coral, and Seabed',
         preset_labels, init_idx >= 0 ? init_idx : BORDER_PRESETS.length,
         (idx) => {
             if (idx >= 0 && idx < BORDER_PRESETS.length) {
@@ -200,7 +200,7 @@ function build_icons_page(ext_settings, settings, signals) {
     );
     const sync_row = new Adw.ActionRow({
         title: 'Sync Color Across Suite',
-        subtitle: 'Apply this accent color to all installed Studio 2201 extensions (Coral, Kelp, Reef, Seabed, Shoal, Tide)',
+        subtitle: 'Apply this accent color to all installed Studio 2201 extensions (Coral, Kelp, Reef, Seabed, Shoal)',
     });
     const sync_btn = new Gtk.Button({ label: 'Sync Suite Color', valign: Gtk.Align.CENTER, css_classes: ['pill'] });
     sync_btn.connect('clicked', () => {
