@@ -110,7 +110,7 @@ function verify_page_rules_and_lint(js_files, dirs) {
     }
 }
 
-function verify_process_boundaries_and_invariants() {
+function verify_boundaries_and_invariants() {
     const shared = [
         'shell/prefs.js', 'core/tray/dbus_specs.js', 'core/ui/icon_style.js',
         'shell/ui/settings/color.js', 'core/ui/settings/gsettings.js', 'shell/ui/settings/prefs_pages.js',
@@ -185,6 +185,6 @@ function verify_installed_layout() {
 const js_files = [], dirs = [];
 walk_repo(REPO_ROOT, js_files, dirs);
 verify_page_rules_and_lint(js_files, dirs);
-verify_process_boundaries_and_invariants();
+verify_boundaries_and_invariants();
 verify_installed_layout();
 print(`OK: verified ${js_files.length} JS pages across ${dirs.length} directories against the shape ladder.`);
