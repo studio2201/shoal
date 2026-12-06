@@ -103,6 +103,7 @@ function verify_page_rules_and_lint(js_files, dirs) {
             if (dir_path === REPO_ROOT && name === 'core') continue;
             if (dir_path === REPO_ROOT && name === 'core') continue;
             if (dir_path === REPO_ROOT && name === 'core') continue;
+            if (dir_path === REPO_ROOT && name === 'core') continue;
             const stem = (name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name).toLowerCase();
             assert(!BANNED_STEMS.has(stem), `Banned generic name '${name}' in ${dir_path}`);
         }
