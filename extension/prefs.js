@@ -90,7 +90,8 @@ function build_tray_page(ext_settings, settings, signals) {
         settings.scroll_enabled(), (v) => settings.set_scroll_enabled(v),
     );
     const [men_row, men_sw] = make_switch_row(
-        'Show "Shoal Settings &amp; About…" in Tray Menus', 'Append a quick shortcut to open Shoal Preferences from any indicator menu',
+        'Show "Shoal Settings &amp; About…" in Tray Menus',
+            'Append a quick shortcut to open Shoal Preferences from any indicator menu',
         settings.show_settings_in_menu(), (v) => settings.set_show_settings_in_menu(v),
     );
     for (const r of [mid_row, scr_row, men_row]) act_group.add(r);
@@ -124,7 +125,8 @@ function build_tray_page(ext_settings, settings, signals) {
         'middle-click-action', 'scroll-enabled', 'show-settings-in-menu',
     ];
     for (const k of t_keys) {
-        if (ext_settings.settings_schema?.has_key(k)) signals.push([ext_settings, ext_settings.connect(`changed::${k}`, sync_tray)]);
+        if (ext_settings.settings_schema?.has_key(k)) signals.push([ext_settings,
+            ext_settings.connect(`changed::${k}`, sync_tray)]);
     }
     return page;
 }
@@ -228,7 +230,8 @@ function build_icons_page(ext_settings, settings, signals) {
     };
     const f_keys = ['icon-size', 'icon-opacity', 'icon-saturation', 'icon-brightness', 'icon-contrast', 'attention-color-rgba'];
     for (const k of f_keys) {
-        if (ext_settings.settings_schema?.has_key(k)) signals.push([ext_settings, ext_settings.connect(`changed::${k}`, sync_fx)]);
+        if (ext_settings.settings_schema?.has_key(k)) signals.push([ext_settings,
+            ext_settings.connect(`changed::${k}`, sync_fx)]);
     }
     return page;
 }
