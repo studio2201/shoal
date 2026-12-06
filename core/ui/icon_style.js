@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pure panel geometry, icon sizing, opacity, and desaturation/brightness/contrast math.
 
-import { format_rgba, parse_rgba } from './settings/color.js';
+import { format_rgba, parse_rgba } from '../../shell/ui/settings/color.js';
 
 export const DEFAULT_PANEL_ICON_SIZE = 16;
 

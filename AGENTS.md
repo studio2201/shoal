@@ -43,15 +43,15 @@ Shoal (`shoal@studio2201.github.io`) is built on four uncompromising engineering
 
 ### GNOME Shell Extension (`extension/` — 11 JS pages across 2 domain trees)
 - **Root Entrypoints**:
-  - [`extension/extension.js`](extension/extension.js): `ShoalExtension extends Extension` EGO lifecycle entrypoint.
-  - [`extension/prefs.js`](extension/prefs.js): `ShoalPreferences extends ExtensionPreferences` 3-tab GTK4 / Libadwaita preferences UI.
+  - [`extension/extension.js`](shell/extension.js): `ShoalExtension extends Extension` EGO lifecycle entrypoint.
+  - [`extension/prefs.js`](shell/prefs.js): `ShoalPreferences extends ExtensionPreferences` 3-tab GTK4 / Libadwaita preferences UI.
 - **StatusNotifier & Legacy Tray Engine (`extension/tray/` — 6 pages)**:
-  - [`watcher.js`](extension/tray/watcher.js): `org.kde.StatusNotifierWatcher` / `org.freedesktop.StatusNotifierWatcher` D-Bus service, async `ListNames` scanner, and top-bar indicator lifecycle coordinator.
-  - [`item_proxy.js`](extension/tray/item_proxy.js): Async `StatusNotifierItem` (`org.kde` / `org.ayatana` / `org.freedesktop`) property reader, signal subscriber, and click/scroll dispatcher.
-  - [`panel_icon.js`](extension/tray/panel_icon.js): `ShoalPanelIcon extends PanelMenu.Button` rendering theme icons, `IconThemePath` files, or ARGB32 pixmaps with Clutter shader effects.
-  - [`dbus_menu.js`](extension/tray/dbus_menu.js): Async `com.canonical.dbusmenu` client (`GetLayout`, `AboutToShow`, `Event`) and native `PopupMenu` builder.
-  - [`dbus_specs.js`](extension/tray/dbus_specs.js): In-memory D-Bus XML introspection specs, SNI service address parser, and ARGB32-to-RGBA byte converter.
-  - [`legacy_tray.js`](extension/tray/legacy_tray.js): `Shell.TrayManager` X11/XWayland legacy system tray wrapper.
+  - [`watcher.js`](shell/tray/watcher.js): `org.kde.StatusNotifierWatcher` / `org.freedesktop.StatusNotifierWatcher` D-Bus service, async `ListNames` scanner, and top-bar indicator lifecycle coordinator.
+  - [`item_proxy.js`](shell/tray/item_proxy.js): Async `StatusNotifierItem` (`org.kde` / `org.ayatana` / `org.freedesktop`) property reader, signal subscriber, and click/scroll dispatcher.
+  - [`panel_icon.js`](shell/tray/panel_icon.js): `ShoalPanelIcon extends PanelMenu.Button` rendering theme icons, `IconThemePath` files, or ARGB32 pixmaps with Clutter shader effects.
+  - [`dbus_menu.js`](shell/tray/dbus_menu.js): Async `com.canonical.dbusmenu` client (`GetLayout`, `AboutToShow`, `Event`) and native `PopupMenu` builder.
+  - [`dbus_specs.js`](core/tray/dbus_specs.js): In-memory D-Bus XML introspection specs, SNI service address parser, and ARGB32-to-RGBA byte converter.
+  - [`legacy_tray.js`](shell/tray/legacy_tray.js): `Shell.TrayManager` X11/XWayland legacy system tray wrapper.
 - **UI, Styling & Settings (`extension/ui/` — 3 JS pages + stylesheet)**:
-  - [`icon_style.js`](extension/ui/icon_style.js), `stylesheet.css`
-  - `settings/`: [`gsettings.js`](extension/ui/settings/gsettings.js), [`prefs_pages.js`](extension/ui/settings/prefs_pages.js)
+  - [`icon_style.js`](core/ui/icon_style.js), `stylesheet.css`
+  - `settings/`: [`gsettings.js`](core/ui/settings/gsettings.js), [`prefs_pages.js`](shell/ui/settings/prefs_pages.js)

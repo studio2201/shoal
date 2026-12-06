@@ -5,7 +5,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import { unpack_variant } from './dbus_specs.js';
+import { unpack_variant } from '../../core/tray/dbus_specs.js';
 
 const MAX_MENU_ITEMS = 96;
 

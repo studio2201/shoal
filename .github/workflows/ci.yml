@@ -25,21 +25,18 @@ jobs:
 
       - name: Validate GSettings XML schema
         run: |
-          xmllint --noout extension/schemas/*.xml
-          glib-compile-schemas --strict --dry-run extension/schemas
+          xmllint --noout shell/schemas/*.xml
+          glib-compile-schemas --strict --dry-run shell/schemas
 
       - name: Run zero-dependency GJS architectural & headless behavioral test suite
-        run: gjs -m tests/verify.js
+        run: |
+          gjs -m tests/test_functional.js
+          gjs -m tests/test_refusal.js
 
       - name: Pack EGO extension zip bundle
         run: |
           mkdir -p dist
-          gnome-extensions pack extension \
-            --force \
-            --out-dir=dist \
-            --schema=schemas/org.gnome.shell.extensions.shoal.gschema.xml \
-            --extra-source=tray \
-            --extra-source=ui
+          make pack
           unzip -l dist/shoal@studio2201.github.io.shell-extension.zip
 
       - name: Run shexli EGO static review analyzer (0 errors, 0 warnings)
@@ -52,7 +49,7 @@ jobs:
           ZIP="dist/shoal@studio2201.github.io.shell-extension.zip"
 
           echo "==> 1. Validating metadata.json required EGO fields..."
-          jq -e '.uuid == "shoal@studio2201.github.io" and .name == "Studio 2201: Shoal (System Tray)" and (.["shell-version"] | length >= 1) and .["settings-schema"] == "org.gnome.shell.extensions.shoal"' extension/metadata.json >/dev/null
+          jq -e '.uuid == "shoal@studio2201.github.io" and .name == "Studio 2201: Shoal (System Tray)" and (.["shell-version"] | length >= 1) and .["settings-schema"] == "org.gnome.shell.extensions.shoal"' metadata.json >/dev/null
 
           echo "==> 2. Auditing .shell-extension.zip for EGO forbidden files..."
           CONTENTS="$(unzip -Z1 "$ZIP")"
@@ -78,8 +75,8 @@ jobs:
 
       - name: Verify version consistency
         run: |
-          NAME=$(jq -r '.["version-name"]' extension/metadata.json)
-          VER=$(jq -r .version extension/metadata.json)
+          NAME=$(jq -r '.["version-name"]' metadata.json)
+          VER=$(jq -r .version metadata.json)
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             TAG="${GITHUB_REF_NAME#v}"
             if [ "$TAG" != "$NAME" ]; then
@@ -119,7 +116,7 @@ jobs:
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           ZIP=$(ls dist/*.shell-extension.zip | head -n 1)
-          NAME=$(jq -r '.name' extension/metadata.json)
+          NAME=$(jq -r '.name' metadata.json)
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" --clobber
           else

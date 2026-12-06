@@ -3,7 +3,7 @@
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import { unpack_variant } from './dbus_specs.js';
+import { unpack_variant } from '../../core/tray/dbus_specs.js';
 
 const SNI_IFACES = Object.freeze([
     'org.kde.StatusNotifierItem',
