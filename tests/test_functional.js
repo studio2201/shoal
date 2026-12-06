@@ -45,7 +45,8 @@ async function verify_behavioral_and_gtk_suite() {
         suite_dir, GLib.build_filenamev([tmp_dir, 'shoal@studio2201.github.io'])]) Gio.File.new_for_path(p).delete(null);
     assert(s.tray_pos() === 'right' && s.tray_order() === 1 && s.compact_mode() && s.legacy_tray_enabled(), 'defaults');
     assert(s.icon_size() === 0 &&
-        s.icon_opacity() === 255 && s.icon_saturation() === 0 && s.attention_color_rgba() === 'rgba(255, 0, 0, 1)', 'icon defaults');
+        s.icon_opacity() === 255 &&
+            s.icon_saturation() === 0 && s.attention_color_rgba() === 'rgba(255, 0, 0, 1)', 'icon defaults');
     assert(TRAY_POSITIONS.length === 3 && MIDDLE_CLICK_ACTIONS.length === 3 && BORDER_PRESETS.length === 4, 'enums');
     assert(text_color_for_css('rgb(0,0,0)') === '#ffffff' &&
         is_dark_rgba(parse_rgba('#000')) && format_rgba(parse_rgba('#f00')) === 'rgba(255, 0, 0, 1)', 'color helpers');
@@ -62,7 +63,8 @@ async function verify_behavioral_and_gtk_suite() {
     assert(fx.has_desaturate && fx.has_brightness_contrast && fx.desaturate === 0.75, 'effect math');
     assert(build_indicator_style_classes(true, true).includes('shoal-indicator-attention'), 'style classes');
     assert(build_icon_inline_style(24) === 'icon-size: 24px;' &&
-        build_icon_inline_style(0, true, '#2ec27e').includes('rgba(46, 194, 126, 1)') && !build_icon_inline_style(0), 'inline style');
+        build_icon_inline_style(0,
+            true, '#2ec27e').includes('rgba(46, 194, 126, 1)') && !build_icon_inline_style(0), 'inline style');
     s.reset_defaults(); assert(s.tray_pos() === 'right' && s.icon_size() === 0, 'reset defaults');
     assert(WATCHER_XML.includes('StatusNotifierWatcher'), 'dbus xml');
     const p1 = parse_sni_service('/org/ayatana/NotificationItem/steam',

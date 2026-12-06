@@ -63,8 +63,8 @@ jobs:
           fi
 
           echo "==> 3. Scanning JS modules for EGO review-guideline violations..."
-          if grep -rnE '(ByteArray\.toString|imports\.mainloop|imports\.lang|ExtensionUtils|spawn_command_line_sync|spawn_sync|\beval\s*\(|new Function\s*\()' extension/; then
-            echo "ERROR: Forbidden EGO pattern found in extension/"
+          if grep -rnE '(ByteArray\.toString|imports\.mainloop|imports\.lang|ExtensionUtils|spawn_command_line_sync|spawn_sync|\beval\s*\(|new Function\s*\()' core/ shell/; then
+            echo "ERROR: Forbidden EGO pattern found in core/ or shell/"
             exit 1
           fi
 
