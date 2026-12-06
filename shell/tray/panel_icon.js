@@ -12,9 +12,9 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {
     build_icon_inline_style, compute_effect_params,
     compute_effective_icon_size, compute_icon_opacity,
-} from '../ui/icon_style.js';
+} from '../../core/ui/icon_style.js';
 import { DBusMenuClient } from './dbus_menu.js';
-import { argb32_to_rgba, select_best_pixmap } from './dbus_specs.js';
+import { argb32_to_rgba, select_best_pixmap } from '../../core/tray/dbus_specs.js';
 
 const ICON_EXTS = Object.freeze(['', '.svg', '.png', '.xpm']);
 const ICON_SUBDIRS = Object.freeze([

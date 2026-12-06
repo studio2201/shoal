@@ -6,7 +6,7 @@ import Gdk from 'gi://Gdk';
 import Gtk from 'gi://Gtk';
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import { format_rgba, parse_rgba, sync_color_across_suite } from './ui/settings/color.js';
-import { ExtensionSettings, MIDDLE_CLICK_ACTIONS, TRAY_POSITIONS } from './ui/settings/gsettings.js';
+import { ExtensionSettings, MIDDLE_CLICK_ACTIONS, TRAY_POSITIONS } from '../core/ui/settings/gsettings.js';
 import { BORDER_PRESETS, build_about_page } from './ui/settings/prefs_pages.js';
 
 function make_switch_row(title, subtitle, active, on_toggle) {

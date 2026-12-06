@@ -7,7 +7,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import { compute_effective_icon_size, compute_icon_opacity, resolve_panel_box_name } from '../ui/icon_style.js';
+import { compute_effective_icon_size, compute_icon_opacity, resolve_panel_box_name } from '../../core/ui/icon_style.js';
 
 export class LegacyTray {
     constructor(settings, extension) {

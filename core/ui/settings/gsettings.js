@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Typed wrapper (ExtensionSettings) around Shoal GSettings schema keys and defaults.
 
-import { format_rgba, parse_rgba } from './color.js';
+import { format_rgba, parse_rgba } from '../../../shell/ui/settings/color.js';
 
 export const TRAY_POSITIONS = Object.freeze(['right', 'center', 'left']);
 export const MIDDLE_CLICK_ACTIONS = Object.freeze(['secondary-activate', 'open-menu', 'none']);
