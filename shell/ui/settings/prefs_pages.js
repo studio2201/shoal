@@ -99,7 +99,7 @@ function add_support_group(page) {
     page.add(support_group);
 }
 
-export function build_about_page(version_name = 'v1.6.1') {
+export function build_about_page(version_name = 'v1.7.0') {
     const page = new Adw.PreferencesPage({
         title: 'About & Support',
         icon_name: 'help-about-symbolic',
