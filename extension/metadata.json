@@ -5,15 +5,9 @@
     "url": "https://github.com/studio2201/shoal",
     "settings-schema": "org.gnome.shell.extensions.shoal",
     "gettext-domain": "shoal@studio2201.github.io",
-    "version-name": "1.5.0",
+    "version-name": "1.6.0",
     "shell-version": [
-        "45",
-        "46",
-        "47",
-        "48",
-        "49",
-        "50",
         "51"
     ],
-    "version": 150
+    "version": 160
 }

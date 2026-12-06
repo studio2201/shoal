@@ -9,7 +9,7 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Star on GitHub](https://img.shields.io/github/stars/studio2201/shoal?style=social)](https://github.com/studio2201/shoal)
 
-**Shoal** (`shoal@studio2201.github.io`) is a fast, zero-subprocess, Wayland-native **AppIndicator, KStatusNotifierItem (`SNI`), DBusMenu, and Legacy XWayland System Tray** extension for **GNOME Shell 45–50**. It brings crisp top-bar tray icons, native GNOME Shell popup menus, real-time monochrome/contrast Clutter shader effects, and a **3-tab Libadwaita Settings & About dialog** to your desktop.
+**Shoal** (`shoal@studio2201.github.io`) is a fast, zero-subprocess, Wayland-native **AppIndicator, KStatusNotifierItem (`SNI`), DBusMenu, and Legacy XWayland System Tray** extension for **GNOME Shell 51**. It brings crisp top-bar tray icons, native GNOME Shell popup menus, real-time monochrome/contrast Clutter shader effects, and a **3-tab Libadwaita Settings & About dialog** to your desktop.
 
 Derived from [Ubuntu AppIndicator and KStatusNotifierItem Support](https://github.com/ubuntu/gnome-shell-extension-appindicator) (`appindicatorsupport@rgcjonas.gmail.com`) — stripped of legacy subprocess bus scanners (`tools/busAnalyzer.js`), custom pre-ES2022 promise wrappers, and constructor side effects, and engineered under the same strict [`AGENTS.md`](AGENTS.md) Page Rule and EGO standards as [**Kelp**](https://github.com/studio2201/kelp) and [**Reef**](https://github.com/studio2201/reef). Official project artwork is archived in [`brand/`](brand/) (`icon-512.png`, `icon-256.png`, `icon-160.png`, `favicon-64.png`).
 
@@ -31,7 +31,7 @@ Derived from [Ubuntu AppIndicator and KStatusNotifierItem Support](https://githu
 
 ## Quick Install
 
-Download `shoal@studio2201.github.io.shell-extension.zip` from [**GitHub Releases (`v1.4.0`)**](https://github.com/studio2201/shoal/releases/latest):
+Download `shoal@studio2201.github.io.shell-extension.zip` from [**GitHub Releases (`v1.6.0`)**](https://github.com/studio2201/shoal/releases/latest):
 
 ```bash
 gnome-extensions install --force shoal@studio2201.github.io.shell-extension.zip
@@ -52,13 +52,13 @@ gnome-extensions prefs shoal@studio2201.github.io
 | :--- | :--- |
 | **1. Tray & Panel** | Top Bar Position (`Right Box — Near Quick Settings`, `Center Box — Near Clock`, `Left Box — Near Activities`), Top Bar Order Index (`0–10`), Compact Indicator Spacing toggle, Legacy XWayland System Tray (`Shell.TrayManager`) toggle, Middle-Click Action (`Secondary Activate`, `Open Context Menu`, `Disabled`), Scroll Wheel Forwarding toggle, Show `"Shoal Settings & About…"` in Tray Menus toggle, and **Reset to Shoal Defaults**. |
 | **2. Icons & Effects** | Icon Size Override (`0 = Auto`, `16–48 px`), Icon Opacity (`64–255`), Desaturation Toward Monochrome (`0–100%`), Icon Brightness Shift (`-100%` to `+100%`), Icon Contrast Shift (`-100%` to `+100%`), Attention Indicator Accent Color picker, **Quick Color Presets** (*Gruvbox Amber*, *Kelp Emerald*, *Ocean Cyan*, *Coral Red*, *Custom Color*), and **Sync Color Across Suite** (`Sync Suite Color`). |
-| **3. About & Support** | Release version (`v1.4.0`), `GPL-3.0-or-later` license & Ubuntu AppIndicator attribution, **Star Shoal on GitHub**, **Tuition, Not Coffee — Help send my daughter to college**, **Project Website**, and **Report an Issue**. |
+| **3. About & Support** | Release version (`v1.6.0`), `GPL-3.0-or-later` license & Ubuntu AppIndicator attribution, **Star Shoal on GitHub**, **Tuition, Not Coffee — Help send my daughter to college**, **Project Website**, and **Report an Issue**. |
 
 ---
 
 ## Multi-Distro & `systemd` Integration
 
-Shoal works out of the box across **GNOME Shell 45, 46, 47, 48, 49, and 50** on **Fedora, Debian, Ubuntu, Arch Linux, openSUSE, and NixOS**:
+Shoal works out of the box across **GNOME Shell 51** on **Fedora, Debian, Ubuntu, Arch Linux, openSUSE, and NixOS**:
 
 - **`systemd-logind` Lock & Suspend Lifecycle**: Cleanly releases `org.kde.StatusNotifierWatcher` / `org.freedesktop.StatusNotifierWatcher`, unexports `/StatusNotifierWatcher`, cancels in-flight `Gio.Cancellable` D-Bus calls, and removes all panel buttons and `Shell.TrayManager` icons on screen lock (`unlock-dialog`) or disable, then re-acquires and re-scans on unlock.
 - **Safe Coexistence with Pre-Installed `appindicatorsupport@rgcjonas.gmail.com`**: Uses clean D-Bus name ownership (`ALLOW_REPLACEMENT | REPLACE`) without race loops or log spam.
