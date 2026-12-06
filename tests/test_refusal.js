@@ -114,6 +114,7 @@ function verify_boundaries_and_invariants() {
     const shared = [
         'shell/prefs.js', 'core/tray/dbus_specs.js', 'core/ui/icon_style.js',
         'shell/ui/settings/color.js', 'core/ui/settings/gsettings.js', 'shell/ui/settings/prefs_pages.js',
+        'shell/ui/settings/rows.js', 'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js',
     ];
     const compositor_only = ['gi://Meta', 'gi://Clutter', 'gi://St', 'gi://Shell', 'resource:///org/gnome/shell/'];
     for (const rel of shared) {
@@ -129,6 +130,7 @@ function verify_boundaries_and_invariants() {
         'shell/extension.js', 'shell/prefs.js', 'shell/ui/settings/prefs_pages.js', 'shell/tray/watcher.js',
         'shell/tray/item_proxy.js', 'shell/tray/panel_icon.js', 'shell/tray/dbus_menu.js',
         'shell/tray/legacy_tray.js', 'metadata.json', 'shell/schemas/org.gnome.shell.extensions.shoal.gschema.xml',
+        'shell/ui/settings/rows.js', 'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js',
     ];
     const combined = check_files.map((rel) => read_text(GLib.build_filenamev([REPO_ROOT, rel]))).join('\n');
     const reqs = [
