@@ -78,7 +78,7 @@ jobs:
 
       - name: Verify version consistency
         run: |
-          NAME=$(jq -r .version-name extension/metadata.json)
+          NAME=$(jq -r '.["version-name"]' extension/metadata.json)
           VER=$(jq -r .version extension/metadata.json)
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             TAG="${GITHUB_REF_NAME#v}"
