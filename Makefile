@@ -8,8 +8,9 @@ SCHEMA  := schemas/org.gnome.shell.extensions.$(NAME).gschema.xml
 .PHONY: all build pack test verify install clean
 all: build
 build:
-	@mkdir -p $(DIST)/schemas $(DIST)/ui
-	@cp -r core $(DIST)/core
+	@rm -rf $(DIST)
+	@mkdir -p $(DIST)/schemas $(DIST)/ui $(DIST)/core
+	@cp -r core/. $(DIST)/core/
 	@cp -r shell/. $(DIST)/shell/
 	@rm -rf $(DIST)/shell/brand
 	@rm -f $(DIST)/shell/ui/*.css
