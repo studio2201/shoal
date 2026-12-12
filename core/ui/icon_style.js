@@ -17,6 +17,11 @@ export function compute_effective_icon_size(icon_size_setting) {
     return Math.max(16, Math.min(48, n));
 }
 
+export function compute_scaled_icon_size(icon_size_setting, scale_factor = 1) {
+    const scale = Number(scale_factor) > 0 ? Number(scale_factor) : 1;
+    return compute_effective_icon_size(icon_size_setting) * scale;
+}
+
 export function compute_icon_opacity(opacity_setting) {
     const n = Math.round(Number(opacity_setting) || 255);
     return Math.max(64, Math.min(255, n));

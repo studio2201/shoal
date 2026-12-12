@@ -38,7 +38,12 @@ function find_theme_file(theme_path, icon_name) {
             : null;
     }
     const cache_key = `${theme_path || ''}\0${icon_name}`;
-    if (PATH_CACHE.has(cache_key)) return PATH_CACHE.get(cache_key);
+    const cached = PATH_CACHE.get(cache_key);
+    if (cached) {
+        const cached_path = cached.get_path();
+        if (cached_path && GLib.file_test(cached_path, GLib.FileTest.IS_REGULAR)) return cached;
+        PATH_CACHE.delete(cache_key);
+    }
 
     let found = null;
     if (theme_path) {
@@ -74,13 +79,10 @@ function build_pixmap_content(best) {
     const rgba = argb32_to_rgba(best.bytes, best.width * best.height);
     const content = St.ImageContent.new_with_preferred_size(best.width, best.height);
     const gbytes = GLib.Bytes.new(rgba);
-    const fmt = Cogl.PixelFormat.RGBA_8888_PRE ?? Cogl.PixelFormat.RGBA_8888;
-    if (content.set_bytes.length >= 6) {
-        const cogl_ctx = global.stage.context.get_backend().get_cogl_context();
-        content.set_bytes(cogl_ctx, gbytes, fmt, best.width, best.height, best.width * 4);
-    } else {
-        content.set_bytes(gbytes, fmt, best.width, best.height, best.width * 4);
-    }
+    const cogl_ctx = global.stage.context.get_backend().get_cogl_context();
+    content.set_bytes(
+        cogl_ctx, gbytes, Cogl.PixelFormat.RGBA_8888_PRE, best.width, best.height, best.width * 4,
+    );
     return content;
 }
 
@@ -95,7 +97,7 @@ export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
     if (wanted) {
         const theme_file = find_theme_file(proxy.icon_theme_path, wanted);
         if (theme_file || has_themed_icon(wanted) || pixmaps.length === 0) {
-            const rev = wanted.startsWith('/') ? proxy._icon_rev : 0;
+            const rev = theme_file || wanted.startsWith('/') ? proxy._icon_rev : 0;
             const key = `named:${proxy.icon_theme_path}:${wanted}:${theme_file ? 1 : 0}:${rev}`;
             if (prev_key === key) return null;
             const gicon = theme_file
@@ -117,5 +119,6 @@ export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
         }
     }
 
+    if (prev_key === 'fallback') return null;
     return { key: 'fallback', icon_name: 'application-x-executable-symbolic' };
 }

@@ -18,9 +18,11 @@ export class DBusMenuClient {
         this._last_layout = null;
         this._open_submenus = new Set();
         this._deferred_reload = false;
+        this._menu_gen = 0;
+        this._destroyed = false;
         this._handlers = {
             on_activate: (id) => this.send_event(id, 'clicked'),
-            on_submenu_state: (id, menu, open) => this._handle_submenu_state(id, menu, open),
+            on_submenu_state: (id, menu, open, depth) => this._handle_submenu_state(id, menu, open, depth),
         };
 
         this._subscribe_signals();
@@ -38,10 +40,10 @@ export class DBusMenuClient {
         }
     }
 
-    _handle_submenu_state(item_id, sub_menu, is_open) {
+    _handle_submenu_state(item_id, sub_menu, is_open, depth = 0) {
         if (is_open) {
             this._open_submenus.add(item_id);
-            this.about_to_show(item_id, sub_menu);
+            this.about_to_show(item_id, sub_menu, depth);
         } else {
             this._open_submenus.delete(item_id);
             if (this._deferred_reload && this._open_submenus.size === 0) {
@@ -66,14 +68,24 @@ export class DBusMenuClient {
         GLib.Source.set_name_by_id(this._reload_timer, '[shoal] dbusmenu-reload');
     }
 
-    about_to_show(item_id = 0, target_menu = null) {
-        if (!this.cancellable || this.cancellable.is_cancelled()) return;
+    _track_submenu(target_menu) {
+        if (!target_menu || target_menu._shoal_alive !== undefined) return;
+        target_menu._shoal_alive = true;
+        target_menu.connect?.('destroy', () => {
+            target_menu._shoal_alive = false;
+        });
+    }
+
+    about_to_show(item_id = 0, target_menu = null, depth = 0) {
+        if (this._destroyed || !this.cancellable || this.cancellable.is_cancelled()) return;
+        this._track_submenu(target_menu);
+        const gen = this._menu_gen;
         Gio.DBus.session.call(
             this.bus_name, this.menu_path, 'com.canonical.dbusmenu', 'AboutToShow',
             new GLib.Variant('(i)', [item_id]), new GLib.VariantType('(b)'),
-            Gio.DBusCallFlags.NONE, 1500, this.cancellable,
+            Gio.DBusCallFlags.NO_AUTO_START, 1500, this.cancellable,
             (conn, res) => {
-                if (!this.cancellable || this.cancellable.is_cancelled()) return;
+                if (this._destroyed || !this.cancellable || this.cancellable.is_cancelled()) return;
                 let need_update = false;
                 try {
                     const [upd] = conn.call_finish(res).deep_unpack();
@@ -84,25 +96,37 @@ export class DBusMenuClient {
                     need_update = item_id === 0;
                 }
                 if (!need_update) return;
-                if (item_id > 0 && target_menu) this.request_submenu_layout(item_id, target_menu);
-                else this.request_layout();
+                if (item_id > 0 && target_menu) {
+                    if (gen === this._menu_gen && target_menu.box && target_menu._shoal_alive !== false) {
+                        this.request_submenu_layout(item_id, target_menu, depth);
+                    }
+                } else {
+                    this.request_layout();
+                }
             },
         );
     }
 
-    request_submenu_layout(item_id, target_menu) {
-        if (!this.cancellable || this.cancellable.is_cancelled()) return;
+    request_submenu_layout(item_id, target_menu, depth = 0) {
+        this._track_submenu(target_menu);
+        if (this._destroyed || !this.cancellable || this.cancellable.is_cancelled()) return;
+        if (!target_menu?.box || target_menu._shoal_alive === false) return;
+        const gen = this._menu_gen;
+        const sub_gen = (target_menu._shoal_sub_gen = (target_menu._shoal_sub_gen ?? 0) + 1);
         Gio.DBus.session.call(
             this.bus_name, this.menu_path, 'com.canonical.dbusmenu', 'GetLayout',
             new GLib.Variant('(iias)', [item_id, 2, []]), new GLib.VariantType('(u(ia{sv}av))'),
-            Gio.DBusCallFlags.NONE, 2500, this.cancellable,
+            Gio.DBusCallFlags.NO_AUTO_START, 2500, this.cancellable,
             (conn, res) => {
-                if (!this.cancellable || this.cancellable.is_cancelled() || !target_menu) return;
+                if (!this.cancellable || this.cancellable.is_cancelled()) return;
+                if (gen !== this._menu_gen || this._destroyed || target_menu._shoal_alive === false) return;
+                if (!target_menu?.box || sub_gen !== target_menu._shoal_sub_gen) return;
                 try {
                     const [, sub_layout] = conn.call_finish(res).unpack();
                     const [, , sub_children_v] = sub_layout.unpack();
+                    target_menu._shoal_sub_gen += 1;
                     target_menu.removeAll();
-                    populate_menu_children(target_menu, sub_children_v.unpack(), 0, 1, this._handlers);
+                    populate_menu_children(target_menu, sub_children_v.unpack(), 0, depth + 1, this._handlers);
                 } catch (err) {
                     if (err?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
                     console.warn('[shoal] DBusMenu submenu GetLayout failed:', err);
@@ -112,13 +136,23 @@ export class DBusMenuClient {
     }
 
     request_layout() {
-        if (!this.cancellable || this.cancellable.is_cancelled()) return;
+        if (this._destroyed || !this.cancellable || this.cancellable.is_cancelled()) return;
+        if (this._open_submenus.size > 0) {
+            this._deferred_reload = true;
+            return;
+        }
+        const gen = this._menu_gen;
         Gio.DBus.session.call(
             this.bus_name, this.menu_path, 'com.canonical.dbusmenu', 'GetLayout',
             new GLib.Variant('(iias)', [0, -1, []]), new GLib.VariantType('(u(ia{sv}av))'),
-            Gio.DBusCallFlags.NONE, 2500, this.cancellable,
+            Gio.DBusCallFlags.NO_AUTO_START, 2500, this.cancellable,
             (conn, res) => {
-                if (!this.cancellable || this.cancellable.is_cancelled()) return;
+                if (this._destroyed || !this.cancellable || this.cancellable.is_cancelled()) return;
+                if (this._open_submenus.size > 0) {
+                    this._deferred_reload = true;
+                    return;
+                }
+                if (gen !== this._menu_gen) return;
                 try {
                     const [, root_layout] = conn.call_finish(res).unpack();
                     this._last_layout = root_layout;
@@ -133,12 +167,12 @@ export class DBusMenuClient {
     }
 
     send_event(item_id, event_id = 'clicked') {
-        if (!this.cancellable || this.cancellable.is_cancelled()) return;
+        if (this._destroyed || !this.cancellable || this.cancellable.is_cancelled()) return;
         const ts = Math.floor(GLib.get_monotonic_time() / 1000) >>> 0;
         Gio.DBus.session.call(
             this.bus_name, this.menu_path, 'com.canonical.dbusmenu', 'Event',
             new GLib.Variant('(isvu)', [item_id, event_id, new GLib.Variant('i', 0), ts]),
-            null, Gio.DBusCallFlags.NONE, 1500, this.cancellable,
+            null, Gio.DBusCallFlags.NO_AUTO_START, 1500, this.cancellable,
             (conn, res) => {
                 try {
                     conn.call_finish(res);
@@ -151,7 +185,8 @@ export class DBusMenuClient {
     }
 
     rebuild_popup_menu() {
-        if (!this.popup_menu) return;
+        if (!this.popup_menu || this._destroyed) return;
+        this._menu_gen += 1;
         this.popup_menu.removeAll();
         let count = 0;
 
@@ -168,6 +203,8 @@ export class DBusMenuClient {
     }
 
     destroy() {
+        this._destroyed = true;
+        this._menu_gen += 1;
         if (this._reload_timer !== 0) {
             GLib.Source.remove(this._reload_timer);
             this._reload_timer = 0;

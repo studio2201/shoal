@@ -65,7 +65,7 @@ export class ItemProxy {
         Gio.DBus.session.call(
             this.bus_name, this.obj_path, 'org.freedesktop.DBus.Properties', 'GetAll',
             new GLib.Variant('(s)', [candidate]), new GLib.VariantType('(a{sv})'),
-            Gio.DBusCallFlags.NONE, 2500, this.cancellable,
+            Gio.DBusCallFlags.NO_AUTO_START, 2500, this.cancellable,
             (conn, res) => {
                 if (!this.cancellable || this.cancellable.is_cancelled()) return;
                 try {
@@ -103,7 +103,7 @@ export class ItemProxy {
         Gio.DBus.session.call(
             this.bus_name, this.obj_path, 'org.freedesktop.DBus.Properties', 'Get',
             new GLib.Variant('(ss)', ['org.ayatana.StatusNotifierItem', 'XAyatanaLabel']),
-            new GLib.VariantType('(v)'), Gio.DBusCallFlags.NONE, 1500, this.cancellable,
+            new GLib.VariantType('(v)'), Gio.DBusCallFlags.NO_AUTO_START, 1500, this.cancellable,
             (conn, res) => {
                 if (!this.cancellable || this.cancellable.is_cancelled()) return;
                 try {
@@ -133,7 +133,7 @@ export class ItemProxy {
         if (!this.cancellable || this.cancellable.is_cancelled()) return;
         Gio.DBus.session.call(
             this.bus_name, this.obj_path, this.iface_name, method,
-            params_variant, null, Gio.DBusCallFlags.NONE, 1500, this.cancellable,
+            params_variant, null, Gio.DBusCallFlags.NO_AUTO_START, 1500, this.cancellable,
             (conn, res) => {
                 if (!this.cancellable || this.cancellable.is_cancelled()) return;
                 try {

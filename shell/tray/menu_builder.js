@@ -3,18 +3,13 @@
 
 import St from 'gi://St';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import { unpack_variant } from '../../core/tray/dbus_specs.js';
+import { strip_mnemonic_underscores, unpack_variant } from '../../core/tray/dbus_specs.js';
 
 const MAX_MENU_ITEMS = 96;
 const MAX_MENU_DEPTH = 3;
 
 function unpack_prop(props, key, def = null) {
     return unpack_variant(props[key], def);
-}
-
-function strip_mnemonic_underscores(label) {
-    if (typeof label !== 'string' || !label) return '';
-    return label.replace(/__|(^|[\s(])_([A-Za-z0-9])/g, (_m, p1, p2) => (p2 ? `${p1}${p2}` : '_'));
 }
 
 export function append_prefs_menu_item(popup_menu, extension, add_separator = false) {
@@ -35,10 +30,19 @@ export function append_prefs_menu_item(popup_menu, extension, add_separator = fa
 function append_submenu_node(target_menu, info, sub_nodes, count, depth, handlers) {
     const sub_item = new PopupMenu.PopupSubMenuMenuItem(info.label || 'Submenu');
     sub_item.setSensitive(info.enabled);
-    sub_item.menu.connect('open-state-changed', (_m, is_open) => {
-        handlers?.on_submenu_state?.(info.item_id, sub_item.menu, is_open);
+    sub_item.menu._shoal_alive = true;
+    sub_item.menu.connect('destroy', () => {
+        sub_item.menu._shoal_alive = false;
     });
-    const next_count = populate_menu_children(sub_item.menu, sub_nodes, count + 1, depth + 1, handlers);
+    sub_item.menu.connect('open-state-changed', (_m, is_open) => {
+        handlers?.on_submenu_state?.(info.item_id, sub_item.menu, is_open, depth);
+    });
+    let next_count = count + 1;
+    if (sub_nodes.length === 0) {
+        sub_item.menu.addMenuItem(new PopupMenu.PopupMenuItem('Loading…', { reactive: false }));
+    } else {
+        next_count = populate_menu_children(sub_item.menu, sub_nodes, next_count, depth + 1, handlers);
+    }
     target_menu.addMenuItem(sub_item);
     return next_count;
 }
@@ -99,4 +103,32 @@ export function populate_menu_children(target_menu, children_variants, start_cou
         count = append_menu_node(target_menu, child_v.unpack(), count, depth, handlers);
     }
     return count;
+}
+
+export function close_submenu_descendants(open_submenus, menu, detach_self = false) {
+    if (detach_self && menu._parent && open_submenus.get(menu._parent) === menu) {
+        open_submenus.delete(menu._parent);
+    }
+    let owner = menu;
+    let cur = open_submenus.get(owner);
+    while (cur && cur !== owner) {
+        open_submenus.delete(owner);
+        const next = open_submenus.get(cur);
+        if (cur.isOpen) cur.close({ animate: false });
+        owner = cur;
+        cur = next;
+    }
+}
+
+export function track_open_submenu(open_submenus, tracked, submenu) {
+    if (tracked.has(submenu) || typeof submenu.connect !== 'function') return;
+    tracked.add(submenu);
+    const sid = submenu.connect('open-state-changed', (_m, open) => {
+        if (!open) close_submenu_descendants(open_submenus, submenu, true);
+    });
+    const did = submenu.connect('destroy', () => {
+        close_submenu_descendants(open_submenus, submenu, true);
+        submenu.disconnect(sid);
+        submenu.disconnect(did);
+    });
 }

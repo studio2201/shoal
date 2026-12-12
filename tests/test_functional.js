@@ -4,7 +4,8 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import {
-    FDO_WATCHER_XML, WATCHER_XML, argb32_to_rgba, parse_sni_service, select_best_pixmap, unpack_variant,
+    FDO_WATCHER_XML, WATCHER_XML, argb32_to_rgba, is_sni_scan_name, is_valid_dbus_menu_path,
+    parse_sni_service, select_best_pixmap, strip_mnemonic_underscores, unpack_variant,
 } from '../core/tray/dbus_specs.js';
 import {
     SNI_IFACES, SNI_SIGNAL_NAMES, apply_sni_properties, create_initial_item_state,
@@ -12,14 +13,17 @@ import {
 } from '../core/tray/sni_properties.js';
 import {
     DEFAULT_PANEL_ICON_SIZE, build_icon_inline_style, build_indicator_style_classes,
-    compute_effect_params, compute_effective_icon_size, compute_icon_opacity, resolve_panel_box_name,
+    compute_effect_params, compute_effective_icon_size, compute_icon_opacity,
+    compute_scaled_icon_size, resolve_panel_box_name,
 } from '../core/ui/icon_style.js';
 import {
     SUITE_COLOR_TARGETS, format_rgba, is_dark_rgba, parse_rgba, sync_color_across_suite, text_color_for_css,
 } from '../shell/ui/settings/color.js';
 import { ExtensionSettings, MIDDLE_CLICK_ACTIONS, TRAY_POSITIONS } from '../core/ui/settings/gsettings.js';
 import { BORDER_PRESETS, build_about_page } from '../shell/ui/settings/prefs_pages.js';
+import { WatcherBus } from '../shell/tray/watcher_bus.js';
 
+const DECODER = new TextDecoder('utf-8');
 const REPO_ROOT = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().get_path();
 
 function assert(cond, msg) {
@@ -49,8 +53,7 @@ function build_settings(tmp_dir) {
         sync_color_across_suite('#6ad7e1', tmp_dir, mem_backend) === 1 &&
         s.attention_color_rgba() === 'rgba(106, 215, 225, 1)', 'suite sync');
     s.reset_defaults();
-    for (const p of [suite_comp,
-        suite_dir, GLib.build_filenamev([tmp_dir, 'shoal@studio2201.github.io'])]) {
+    for (const p of [suite_comp, suite_dir, GLib.build_filenamev([tmp_dir, 'shoal@studio2201.github.io'])]) {
         Gio.File.new_for_path(p).delete(null);
     }
     return { ext_settings, s, dst_xml };
@@ -111,6 +114,15 @@ function verify_dbus_contract() {
         { label: new GLib.Variant('s', 'Settings'), enabled: new GLib.Variant('b', true) });
     assert(unpack_variant(dm_dict.unpack().label, '') === 'Settings' &&
         unpack_variant(dm_dict.unpack().enabled, false) === true, 'unpack_variant a{sv}');
+    assert(strip_mnemonic_underscores('E_xit') === 'Exit' &&
+        strip_mnemonic_underscores('Pr_eferences') === 'Preferences' &&
+        strip_mnemonic_underscores('_Open foo__bar') === 'Open foo_bar', 'mnemonic strip');
+    assert(is_valid_dbus_menu_path('/MenuBar') && !is_valid_dbus_menu_path('/') &&
+        !is_valid_dbus_menu_path('/NO_DBUSMENU') && !is_valid_dbus_menu_path(''), 'dbusmenu path');
+    assert(is_sni_scan_name('org.freedesktop.StatusNotifierItem-9-1') &&
+        is_sni_scan_name('org.kde.StatusNotifierItem-9-1') &&
+        !is_sni_scan_name('org.example.Tray'), 'sni scan prefixes');
+    assert(compute_scaled_icon_size(0, 2) === 32 && compute_scaled_icon_size(20, 2) === 40, 'legacy scale');
 }
 
 function verify_sni_properties_contract() {
@@ -184,12 +196,54 @@ async function verify_gtk_contract(ext_settings) {
     for (const root of root_to_walk) assert_labels_rendered(root, Gtk);
 }
 
+function verify_tray_regressions() {
+    const regs = [];
+    const bus = new WatcherBus((b, p, o) => regs.push([b, p, o]), () => []);
+    const inv = { get_sender: () => ':1.42', return_value: () => {}, return_dbus_error: () => {} };
+    bus.RegisterStatusNotifierItemAsync(['org.kde.StatusNotifierItem-99-1'], inv);
+    bus.RegisterStatusNotifierItemAsync(['org.kde.StatusNotifierItem-99-2'], inv);
+    bus.RegisterStatusNotifierItemAsync(['/StatusNotifierItem'], inv);
+    bus.destroy();
+    assert(regs.length === 3 && regs[0][2] === null && regs[1][2] === null &&
+        regs[2][0] === ':1.42' && regs[2][2] === ':1.42', 'WatcherBus owner vs sender');
+
+    const read = (rel) => DECODER.decode(GLib.file_get_contents(GLib.build_filenamev([REPO_ROOT, rel]))[1]);
+    const ext = read('shell/extension.js');
+    const watcher = read('shell/tray/watcher.js');
+    const legacy = read('shell/tray/legacy_tray.js');
+    const panel = read('shell/tray/panel_icon.js');
+    const dm = read('shell/tray/dbus_menu.js');
+    const mb = read('shell/tray/menu_builder.js');
+    const proxy = read('shell/tray/item_proxy.js');
+    const res = read('shell/tray/icon_resolver.js');
+    assert(!ext.includes('unload_theme') && watcher.includes('was_loading') && watcher.includes('this._refresh_all_icons()') &&
+        /ctx\.connect\('changed'[\s\S]{0,60}if \(this\._loading_theme\) return;/.test(watcher), 'watcher theme guard');
+    assert(watcher.includes('this._owner_keys.delete(entry.owner_key)') &&
+        watcher.includes('this._items.has(target_key)'), 'watcher owner_keys hygiene');
+    assert(legacy.includes('BUTTON_RELEASE') && legacy.includes('KEY_PRESS') &&
+        legacy.includes('if (t === Clutter.EventType.KEY_RELEASE) tray_icon.click?.(event);') &&
+        legacy.split('tray_icon.click').length === 3 && legacy.includes('SHIFT_MASK'), 'legacy click/shift contract');
+    assert(panel.includes('_setOpenedSubMenu') && panel.includes('track_open_submenu') &&
+        panel.includes('Gio.FileIcon) this._icon.gicon = null;') &&
+        panel.includes('_open_context_menu') && panel.includes('SHIFT_MASK'), 'panel_icon submenus & FileIcon');
+    assert(mb.includes("'Loading…'") && mb.includes('reactive: false') &&
+        mb.includes('close_submenu_descendants(open_submenus, submenu, true)') &&
+        mb.includes('_shoal_alive = true') && mb.includes('_shoal_alive = false'), 'menu_builder lifecycle');
+    assert(dm.includes('this._open_submenus.size > 0') && dm.includes('this._menu_gen') &&
+        dm.includes('target_menu._shoal_alive === false') && dm.includes('sub_gen !== target_menu._shoal_sub_gen') &&
+        dm.includes('depth + 1') && !dm.includes('DBusCallFlags.NONE') && !proxy.includes('DBusCallFlags.NONE'),
+    'dbus_menu deferral/gen/alive & NO_AUTO_START');
+    assert(res.includes('GLib.file_test(cached_path') && res.includes("prev_key === 'fallback'") &&
+        res.includes('theme_file || wanted.startsWith') && !res.includes('set_bytes.length'), 'icon_resolver');
+}
+
 async function verify_behavioral_and_gtk_suite() {
     const tmp_dir = GLib.dir_make_tmp('shoal-verify-XXXXXX');
     const { ext_settings, s, dst_xml } = build_settings(tmp_dir);
     verify_settings_contract(s);
     verify_dbus_contract();
     verify_sni_properties_contract();
+    verify_tray_regressions();
     await verify_gtk_contract(ext_settings);
     dst_xml.delete(null);
     Gio.File.new_for_path(GLib.build_filenamev([tmp_dir, 'gschemas.compiled'])).delete(null);

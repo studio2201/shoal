@@ -14,6 +14,24 @@ const watcher_iface = (name) => `<interface name="${name}">
 
 export const WATCHER_XML = `<node>${watcher_iface('org.kde.StatusNotifierWatcher')}</node>`;
 export const FDO_WATCHER_XML = `<node>${watcher_iface('org.freedesktop.StatusNotifierWatcher')}</node>`;
+export const SNI_SCAN_PREFIXES = Object.freeze([
+    'org.kde.StatusNotifierItem-',
+    'org.ayatana.StatusNotifierItem-',
+    'org.freedesktop.StatusNotifierItem-',
+]);
+
+export function is_sni_scan_name(name) {
+    return typeof name === 'string' && SNI_SCAN_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
+
+export function is_valid_dbus_menu_path(path) {
+    return Boolean(path && path !== '/' && path !== '/NO_DBUSMENU');
+}
+
+export function strip_mnemonic_underscores(label) {
+    if (typeof label !== 'string' || !label) return '';
+    return label.replace(/__|_/g, (m) => (m === '__' ? '_' : ''));
+}
 
 export function unpack_variant(val, def = null) {
     let cur = val;

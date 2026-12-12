@@ -3,14 +3,25 @@
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
+import Gio from 'gi://Gio';
 import St from 'gi://St';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import { is_valid_dbus_menu_path } from '../../core/tray/dbus_specs.js';
 import {
     build_icon_inline_style, compute_effect_params, compute_effective_icon_size, compute_icon_opacity,
 } from '../../core/ui/icon_style.js';
 import { DBusMenuClient } from './dbus_menu.js';
 import { resolve_proxy_icon } from './icon_resolver.js';
-import { append_prefs_menu_item } from './menu_builder.js';
+import {
+    append_prefs_menu_item, close_submenu_descendants, track_open_submenu,
+} from './menu_builder.js';
+
+const SCROLL_DELTAS = new Map([
+    [Clutter.ScrollDirection.UP, [120, 'vertical']],
+    [Clutter.ScrollDirection.DOWN, [-120, 'vertical']],
+    [Clutter.ScrollDirection.LEFT, [-120, 'horizontal']],
+    [Clutter.ScrollDirection.RIGHT, [120, 'horizontal']],
+]);
 
 function disconnect_signal(obj, sig_id, label) {
     if (!obj || !sig_id) return;
@@ -29,17 +40,16 @@ class ShoalPanelIcon extends PanelMenu.Button {
         this.proxy = proxy;
         this.settings = settings;
         this.extension = extension;
-        this.dbus_menu = null;
-        this._desat_fx = null;
-        this._bc_fx = null;
+        this.dbus_menu = this._desat_fx = this._bc_fx = this._last_show_prefs = null;
         this._icon_key = '';
-        this._last_show_prefs = null;
+        this._open_submenus = new Map();
+        this._tracked_submenus = new WeakSet();
+        this._install_submenu_tracker(this.menu);
 
         this.add_style_class_name('shoal-indicator');
         this._box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
         this._icon = new St.Icon({
-            style_class: 'system-status-icon shoal-indicator-icon',
-            fallback_icon_name: 'application-x-executable-symbolic',
+            style_class: 'system-status-icon shoal-indicator-icon', fallback_icon_name: 'application-x-executable-symbolic',
         });
         this._label = new St.Label({
             style_class: 'shoal-indicator-label', y_align: Clutter.ActorAlign.CENTER, visible: false,
@@ -50,7 +60,14 @@ class ShoalPanelIcon extends PanelMenu.Button {
 
         this._evt_id = this.connect('event', (_actor, event) => this._on_event(event));
         this._menu_id = this.menu.connect('open-state-changed', (_menu, is_open) => {
-            if (is_open && this.dbus_menu) this.dbus_menu.about_to_show(0);
+            if (!is_open) {
+                for (const sub of Array.from(this._open_submenus.values())) {
+                    if (sub.isOpen) sub.close({ animate: false });
+                }
+                this._open_submenus.clear();
+                return;
+            }
+            if (this.dbus_menu) this.dbus_menu.about_to_show(0);
         });
         this.sync_from_proxy();
     }
@@ -58,6 +75,23 @@ class ShoalPanelIcon extends PanelMenu.Button {
     setMenu(menu) {
         super.setMenu(menu);
         this._clickGesture?.set_enabled(false);
+        this._install_submenu_tracker(menu);
+    }
+
+    _install_submenu_tracker(menu) {
+        if (!menu) return;
+        menu._setOpenedSubMenu = (submenu) => {
+            if (!submenu) return;
+            const parent = submenu._parent;
+            if (!parent) return;
+            const prev = this._open_submenus.get(parent);
+            if (prev && prev !== submenu) {
+                close_submenu_descendants(this._open_submenus, prev);
+                if (prev.isOpen) prev.close({ animate: true });
+            }
+            this._open_submenus.set(parent, submenu);
+            track_open_submenu(this._open_submenus, this._tracked_submenus, submenu);
+        };
     }
 
     sync_from_proxy() {
@@ -87,8 +121,25 @@ class ShoalPanelIcon extends PanelMenu.Button {
         const resolved = resolve_proxy_icon(this.proxy, size, scale, is_attn, this._icon_key);
         if (!resolved) return;
         this._icon_key = resolved.key;
-        if (resolved.gicon) this._icon.gicon = resolved.gicon;
-        else this._icon.icon_name = resolved.icon_name;
+        if (resolved.gicon) {
+            if (resolved.gicon instanceof Gio.FileIcon) this._icon.gicon = null;
+            this._icon.gicon = resolved.gicon;
+        } else {
+            this._icon.icon_name = resolved.icon_name;
+        }
+    }
+
+    _sync_effect(field, name, active, make_fx, apply_fx) {
+        if (active) {
+            if (!this[field]) {
+                this[field] = make_fx();
+                this._icon.add_effect_with_name(name, this[field]);
+            }
+            apply_fx(this[field]);
+        } else if (this[field]) {
+            this._icon.remove_effect_by_name(name);
+            this[field] = null;
+        }
     }
 
     apply_visual_style(is_attn = (this.proxy?.status === 'NeedsAttention')) {
@@ -100,28 +151,14 @@ class ShoalPanelIcon extends PanelMenu.Button {
         const fx = compute_effect_params(
             this.settings.icon_saturation(), this.settings.icon_brightness(), this.settings.icon_contrast(),
         );
-        if (fx.has_desaturate) {
-            if (!this._desat_fx) {
-                this._desat_fx = new Clutter.DesaturateEffect({ factor: fx.desaturate });
-                this._icon.add_effect_with_name('shoal-desaturate', this._desat_fx);
-            } else {
-                this._desat_fx.set_factor(fx.desaturate);
-            }
-        } else if (this._desat_fx) {
-            this._icon.remove_effect_by_name('shoal-desaturate');
-            this._desat_fx = null;
-        }
-        if (fx.has_brightness_contrast) {
-            if (!this._bc_fx) {
-                this._bc_fx = new Clutter.BrightnessContrastEffect();
-                this._icon.add_effect_with_name('shoal-bc', this._bc_fx);
-            }
-            this._bc_fx.set_brightness(fx.brightness);
-            this._bc_fx.set_contrast(fx.contrast);
-        } else if (this._bc_fx) {
-            this._icon.remove_effect_by_name('shoal-bc');
-            this._bc_fx = null;
-        }
+        this._sync_effect('_desat_fx', 'shoal-desaturate', fx.has_desaturate,
+            () => new Clutter.DesaturateEffect({ factor: fx.desaturate }), (e) => e.set_factor(fx.desaturate));
+        this._sync_effect('_bc_fx', 'shoal-bc', fx.has_brightness_contrast,
+            () => new Clutter.BrightnessContrastEffect(),
+            (e) => {
+                e.set_brightness(fx.brightness);
+                e.set_contrast(fx.contrast);
+            });
     }
 
     _sync_dbus_menu() {
@@ -129,7 +166,7 @@ class ShoalPanelIcon extends PanelMenu.Button {
         const show_prefs = this.settings.show_settings_in_menu();
         const prefs_changed = this._last_show_prefs !== show_prefs;
         this._last_show_prefs = show_prefs;
-        if (path && path !== '/') {
+        if (is_valid_dbus_menu_path(path)) {
             if (!this.dbus_menu || this.dbus_menu.menu_path !== path) {
                 if (this.dbus_menu) this.dbus_menu.destroy();
                 this.dbus_menu = new DBusMenuClient(this.proxy.bus_name, path, this.menu, this.extension, this.settings);
@@ -139,10 +176,8 @@ class ShoalPanelIcon extends PanelMenu.Button {
             return;
         }
         const had_dbus_menu = Boolean(this.dbus_menu);
-        if (this.dbus_menu) {
-            this.dbus_menu.destroy();
-            this.dbus_menu = null;
-        }
+        this.dbus_menu?.destroy();
+        this.dbus_menu = null;
         if (!had_dbus_menu && !prefs_changed) return;
         this.menu.removeAll();
         if (show_prefs) append_prefs_menu_item(this.menu, this.extension, false);
@@ -151,11 +186,10 @@ class ShoalPanelIcon extends PanelMenu.Button {
     _on_scroll(event) {
         if (!this.settings.scroll_enabled()) return Clutter.EVENT_PROPAGATE;
         const dir = event.get_scroll_direction();
-        if (dir === Clutter.ScrollDirection.UP) this.proxy.scroll(120, 'vertical');
-        else if (dir === Clutter.ScrollDirection.DOWN) this.proxy.scroll(-120, 'vertical');
-        else if (dir === Clutter.ScrollDirection.LEFT) this.proxy.scroll(-120, 'horizontal');
-        else if (dir === Clutter.ScrollDirection.RIGHT) this.proxy.scroll(120, 'horizontal');
-        else if (dir === Clutter.ScrollDirection.SMOOTH) {
+        const fixed = SCROLL_DELTAS.get(dir);
+        if (fixed) {
+            this.proxy.scroll(fixed[0], fixed[1]);
+        } else if (dir === Clutter.ScrollDirection.SMOOTH) {
             const [dx, dy] = event.get_scroll_delta();
             if (Math.abs(dy) >= Math.abs(dx) && Math.abs(dy) > 0.05) this.proxy.scroll(-dy * 120, 'vertical');
             else if (Math.abs(dx) > 0.05) this.proxy.scroll(dx * 120, 'horizontal');
@@ -163,6 +197,11 @@ class ShoalPanelIcon extends PanelMenu.Button {
             return Clutter.EVENT_PROPAGATE;
         }
         return Clutter.EVENT_STOP;
+    }
+
+    _open_context_menu(x, y) {
+        if (this.dbus_menu) this.menu.toggle();
+        else this.proxy.context_menu(x, y);
     }
 
     _on_event(event) {
@@ -175,7 +214,7 @@ class ShoalPanelIcon extends PanelMenu.Button {
         const button = etype === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;
 
         if (button === 1) {
-            if (this.proxy.item_is_menu) this.menu.toggle();
+            if (this.proxy.item_is_menu) this._open_context_menu(x, y);
             else {
                 this.menu.close();
                 this.proxy.activate(x, y, () => (this.dbus_menu ? this.menu.open() : this.proxy?.context_menu(x, y)));
@@ -185,12 +224,13 @@ class ShoalPanelIcon extends PanelMenu.Button {
         if (button === 2) {
             const mid = this.settings.middle_click_action();
             if (mid === 'secondary-activate') this.proxy.secondary_activate(x, y);
-            else if (mid === 'open-menu') this.menu.toggle();
+            else if (mid === 'open-menu') this._open_context_menu(x, y);
             return Clutter.EVENT_STOP;
         }
         if (button === 3) {
-            if (this.dbus_menu || this.settings.show_settings_in_menu()) this.menu.toggle();
-            else this.proxy.context_menu(x, y);
+            const shift = Boolean(event.get_state() & Clutter.ModifierType.SHIFT_MASK);
+            if (shift && !this.dbus_menu && this.settings.show_settings_in_menu()) this.menu.toggle();
+            else this._open_context_menu(x, y);
             return Clutter.EVENT_STOP;
         }
         return Clutter.EVENT_PROPAGATE;
@@ -199,17 +239,11 @@ class ShoalPanelIcon extends PanelMenu.Button {
     destroy() {
         disconnect_signal(this, this._evt_id, 'event');
         disconnect_signal(this.menu, this._menu_id, 'menu');
-        this._evt_id = 0;
-        this._menu_id = 0;
-        if (this.dbus_menu) {
-            this.dbus_menu.destroy();
-            this.dbus_menu = null;
-        }
-        this._desat_fx = null;
-        this._bc_fx = null;
-        this.proxy = null;
-        this.settings = null;
-        this.extension = null;
+        this._evt_id = this._menu_id = 0;
+        this._open_submenus.clear();
+        this.dbus_menu?.destroy();
+        this.dbus_menu = this._desat_fx = this._bc_fx = null;
+        this.proxy = this.settings = this.extension = null;
         super.destroy();
     }
 });

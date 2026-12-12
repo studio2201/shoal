@@ -8,8 +8,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {
     compute_effect_params,
-    compute_effective_icon_size,
     compute_icon_opacity,
+    compute_scaled_icon_size,
     resolve_panel_box_name,
 } from '../../core/ui/icon_style.js';
 import { append_prefs_menu_item } from './menu_builder.js';
@@ -63,16 +63,50 @@ export class LegacyTray {
         }
     }
 
+    _scaled_icon_size() {
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor || 1;
+        return compute_scaled_icon_size(this.settings.icon_size(), scale);
+    }
+
+    _handle_icon_event(tray_icon, btn, state, event) {
+        const t = event.type();
+        if (t === Clutter.EventType.BUTTON_PRESS) {
+            const shift = Boolean(event.get_state() & Clutter.ModifierType.SHIFT_MASK);
+            if (event.get_button() === Clutter.BUTTON_SECONDARY && shift && this.settings.show_settings_in_menu()) {
+                state.shift_menu = true;
+                btn.menu.toggle();
+            } else {
+                state.shift_menu = false;
+            }
+            return Clutter.EVENT_STOP;
+        }
+        if (t === Clutter.EventType.BUTTON_RELEASE) {
+            if (state.shift_menu && event.get_button() === Clutter.BUTTON_SECONDARY) {
+                state.shift_menu = false;
+                return Clutter.EVENT_STOP;
+            }
+            state.shift_menu = false;
+            tray_icon.click?.(event);
+            return Clutter.EVENT_STOP;
+        }
+        if (t === Clutter.EventType.KEY_PRESS || t === Clutter.EventType.KEY_RELEASE) {
+            const sym = event.get_key_symbol();
+            if (sym === Clutter.KEY_Return || sym === Clutter.KEY_KP_Enter || sym === Clutter.KEY_space) {
+                if (t === Clutter.EventType.KEY_RELEASE) tray_icon.click?.(event);
+                return Clutter.EVENT_STOP;
+            }
+        }
+        return Clutter.EVENT_PROPAGATE;
+    }
+
     _on_icon_added(tray_icon) {
         if (!tray_icon || this._buttons.has(tray_icon)) return;
-        const size = compute_effective_icon_size(this.settings.icon_size());
+        const size = this._scaled_icon_size();
         tray_icon.set_size?.(size, size);
         tray_icon.reactive = true;
         tray_icon.opacity = compute_icon_opacity(this.settings.icon_opacity());
-        if (typeof tray_icon.set_x_align === 'function') {
-            tray_icon.set_x_align(Clutter.ActorAlign.CENTER);
-            tray_icon.set_y_align(Clutter.ActorAlign.CENTER);
-        }
+        tray_icon.set_x_align?.(Clutter.ActorAlign.CENTER);
+        tray_icon.set_y_align?.(Clutter.ActorAlign.CENTER);
 
         const btn = new PanelMenu.Button(0.5, 'Shoal Legacy Tray Icon', false);
         btn._clickGesture?.set_enabled(false);
@@ -86,16 +120,8 @@ export class LegacyTray {
         this._sync_btn_menu(btn);
         this._apply_icon_fx(tray_icon, btn);
 
-        const evt_id = btn.connect('event', (_a, event) => {
-            const t = event.type();
-            if (t !== Clutter.EventType.BUTTON_PRESS && t !== Clutter.EventType.TOUCH_BEGIN) {
-                return Clutter.EVENT_PROPAGATE;
-            }
-            const b = t === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;
-            if (b === Clutter.BUTTON_SECONDARY && this.settings.show_settings_in_menu()) btn.menu.toggle();
-            else tray_icon.click?.(event);
-            return Clutter.EVENT_STOP;
-        });
+        const state = { shift_menu: false };
+        const evt_id = btn.connect('event', (_a, event) => this._handle_icon_event(tray_icon, btn, state, event));
 
         this._seq += 1;
         const role = `shoal-legacy-${this._seq}`;
@@ -153,7 +179,7 @@ export class LegacyTray {
     }
 
     refresh_style() {
-        const size = compute_effective_icon_size(this.settings.icon_size());
+        const size = this._scaled_icon_size();
         const opacity = compute_icon_opacity(this.settings.icon_opacity());
         for (const [icon, entry] of this._buttons.entries()) {
             try {

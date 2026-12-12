@@ -27,7 +27,11 @@ export class TrayWatcher {
 
         this.load_theme();
         const ctx = St.ThemeContext.get_for_stage(global.stage);
-        this._signals.push([ctx, ctx.connect('changed', () => this.load_theme())]);
+        this._signals.push([ctx, ctx.connect('changed', () => {
+            if (this._loading_theme) return;
+            this.load_theme();
+            this._refresh_all_icons();
+        })]);
         this.legacy_tray = new LegacyTray(this.settings, this.extension);
         this.bus = new WatcherBus(
             (bus_name, obj_path, owner) => this._register_item(bus_name, obj_path, owner),
@@ -60,11 +64,15 @@ export class TrayWatcher {
 
     unload_theme() {
         if (!this._current_style) return;
+        const was_loading = this._loading_theme;
+        this._loading_theme = true;
         const theme = this._current_theme ?? St.ThemeContext.get_for_stage(global.stage).get_theme();
         try {
             theme?.unload_stylesheet(this._current_style);
         } catch (err) {
             console.debug('[shoal] Failed to unload stylesheet:', err);
+        } finally {
+            this._loading_theme = was_loading;
         }
         this._current_style = null;
         this._current_theme = null;
@@ -78,8 +86,12 @@ export class TrayWatcher {
             return;
         }
         if (owner_key && this._owner_keys.has(owner_key)) {
-            this._items.get(this._owner_keys.get(owner_key))?.proxy?._schedule_refresh();
-            return;
+            const target_key = this._owner_keys.get(owner_key);
+            if (this._items.has(target_key)) {
+                this._items.get(target_key).proxy?._schedule_refresh();
+                return;
+            }
+            this._owner_keys.delete(owner_key);
         }
         const proxy = new ItemProxy(
             bus_name, obj_path,
@@ -103,8 +115,12 @@ export class TrayWatcher {
                 const entry = this._items.get(key);
                 if (!entry || !name_owner) return;
                 const ok = `${name_owner}${obj_path}`;
-                if (this._owner_keys.has(ok) && this._owner_keys.get(ok) !== key) {
-                    this._unregister_item(this._owner_keys.get(ok));
+                if (entry.owner_key && entry.owner_key !== ok && this._owner_keys.get(entry.owner_key) === key) {
+                    this._owner_keys.delete(entry.owner_key);
+                }
+                const existing = this._owner_keys.get(ok);
+                if (existing && existing !== key && this._items.has(existing)) {
+                    this._unregister_item(existing);
                 }
                 entry.owner_key = ok;
                 this._owner_keys.set(ok, key);

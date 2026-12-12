@@ -3,7 +3,7 @@
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import { FDO_WATCHER_XML, WATCHER_XML, parse_sni_service } from '../../core/tray/dbus_specs.js';
+import { FDO_WATCHER_XML, WATCHER_XML, is_sni_scan_name, parse_sni_service } from '../../core/tray/dbus_specs.js';
 
 const WATCHER_PATH = '/StatusNotifierWatcher';
 const WATCHER_NAMES = Object.freeze([
@@ -72,7 +72,8 @@ export class WatcherBus {
             );
             return;
         }
-        this._on_register?.(parsed.bus_name, parsed.obj_path, sender || null);
+        const owner = parsed.bus_name === sender ? sender : null;
+        this._on_register?.(parsed.bus_name, parsed.obj_path, owner);
         invocation.return_value(null);
     }
 
@@ -128,8 +129,7 @@ export class WatcherBus {
                     let registered = 0;
                     for (let i = 0; i < limit && registered < MAX_SCAN_NAMES; i += 1) {
                         const name = names[i];
-                        if (name.startsWith('org.kde.StatusNotifierItem-') ||
-                            name.startsWith('org.ayatana.StatusNotifierItem-')) {
+                        if (is_sni_scan_name(name)) {
                             registered += 1;
                             this._on_register?.(name, '/StatusNotifierItem');
                         }
