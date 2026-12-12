@@ -3,17 +3,19 @@
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import { SUITE_COLOR_TARGETS,
-    format_rgba, is_dark_rgba, parse_rgba, sync_color_across_suite, text_color_for_css } from '../shell/ui/settings/color.js';
-import { BORDER_PRESETS, build_about_page } from '../shell/ui/settings/prefs_pages.js';
+
 const DECODER = new TextDecoder('utf-8');
 const REPO_ROOT = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().get_path();
 const BANNED_STEMS = new Set([
     'util', 'utils', 'lib', 'helper', 'helpers', 'common', 'misc', 'shared', 'base', 'core', 'types', 'mod',
 ]);
 const CODE_ROOTS = ['core', 'shell'].map((name) => GLib.build_filenamev([REPO_ROOT, name]));
-const is_code = (file) => CODE_ROOTS.some((root) => file.startsWith(root + '/'));
-function assert(cond, msg) { if (!cond) throw new Error(`Verification failed: ${msg}`); }
+const is_code = (file) => CODE_ROOTS.some((root) => file.startsWith(`${root}/`));
+
+function assert(cond, msg) {
+    if (!cond) throw new Error(`Verification failed: ${msg}`);
+}
+
 function read_text(path) {
     const [ok, bytes] = GLib.file_get_contents(path);
     assert(ok, `failed to read ${path}`);
@@ -21,7 +23,8 @@ function read_text(path) {
 }
 
 function strip_strings_and_line_comment(raw) {
-    let out = '', quote = '';
+    let out = '';
+    let quote = '';
     for (let i = 0; i < raw.length; i += 1) {
         const ch = raw[i];
         if (quote) {
@@ -30,8 +33,11 @@ function strip_strings_and_line_comment(raw) {
         } else if (ch === '\'' || ch === '"' || ch === '`') {
             quote = ch;
             out += '""';
-        } else if (ch === '/' && raw[i + 1] === '/') break;
-        else out += ch;
+        } else if (ch === '/' && raw[i + 1] === '/') {
+            break;
+        } else {
+            out += ch;
+        }
     }
     return out;
 }
@@ -52,40 +58,44 @@ function walk_repo(dir_path, js_files, dirs) {
     enumerator.close(null);
 }
 
+function check_js_file(file, legacy) {
+    const content = read_text(file);
+    const lines = content.endsWith('\n') ? content.slice(0, -1).split('\n') : content.split('\n');
+    assert(lines.length >= 16 && lines.length <= 256,
+        `Page Rule violation: ${file} has ${lines.length} lines (16..=256)`);
+    assert(lines[0] === '// SPDX-License-Identifier: GPL-3.0-or-later', `Missing SPDX header in ${file}`);
+    assert(lines[1].startsWith('// ') && lines[1].length >= 12,
+        `Missing concise module description on line 2 of ${file}`);
+    if (is_code(file)) {
+        for (const sym of legacy) {
+            assert(!content.includes(sym), `Forbidden legacy symbol '${sym}' in ${file}`);
+        }
+    }
+    for (let idx = 0; idx < lines.length; idx += 1) {
+        const raw = lines[idx];
+        const ln = idx + 1;
+        const code = strip_strings_and_line_comment(raw);
+        assert(raw.length <= 128, `Line ${ln} of ${file} exceeds 128 chars (${raw.length})`);
+        if (!is_code(file)) continue;
+        assert(!code.trimStart().startsWith('var ') && !code.includes(' var ') && !code.includes('(var '),
+            `Forbidden var in ${file}:${ln}`);
+        for (let i = 0; i < code.length - 1; i += 1) {
+            const prev = i > 0 ? code[i - 1] : '';
+            const prev_eq = prev === '=' || prev === '!' || prev === '<' || prev === '>';
+            const next_eq = i + 2 < code.length && code[i + 2] === '=';
+            assert(!(code[i] === '=' && code[i + 1] === '=' && !prev_eq && !next_eq), `Loose == in ${file}:${ln}`);
+            assert(!(code[i] === '!' && code[i + 1] === '=' && !next_eq), `Loose != in ${file}:${ln}`);
+        }
+    }
+}
+
 function verify_page_rules_and_lint(js_files, dirs) {
-    assert(js_files.length <= 32, `expected 13 .js files, found ${js_files.length}`);
+    assert(js_files.length <= 32, `Too many .js files: found ${js_files.length} (max 32)`);
     const legacy = [
         'imports.gi', 'imports.ui', 'imports.misc', 'ExtensionUtils',
         'Meta.LaterType', 'Clutter.Container', 'add_actor', 'remove_actor',
     ];
-    for (const file of js_files) {
-        const content = read_text(file);
-        const lines = content.endsWith('\n') ? content.slice(0, -1).split('\n') : content.split('\n');
-        assert(lines.length >= 16 && lines.length <= 256,
-            `Page Rule violation: ${file} has ${lines.length} lines (16..=256)`);
-        assert(lines[0] === '// SPDX-License-Identifier: GPL-3.0-or-later', `Missing SPDX header in ${file}`);
-        assert(lines[1].startsWith('// ') && lines[1].length >= 12,
-            `Missing concise module description on line 2 of ${file}`);
-        if (is_code(file)) {
-            for (const sym of legacy) {
-                assert(!content.includes(sym), `Forbidden legacy symbol '${sym}' in ${file}`);
-            }
-        }
-        for (let idx = 0; idx < lines.length; idx += 1) {
-            const raw = lines[idx], ln = idx + 1, code = strip_strings_and_line_comment(raw);
-            assert(raw.length <= 200, `Line ${ln} of ${file} exceeds 200 chars (${raw.length})`);
-            if (!is_code(file)) continue;
-            assert(!code.trimStart().startsWith('var ') && !code.includes(' var ') && !code.includes('(var '),
-                `Forbidden var in ${file}:${ln}`);
-            for (let i = 0; i < code.length - 1; i += 1) {
-                const prev = i > 0 ? code[i - 1] : '';
-                const prev_eq = prev === '=' || prev === '!' || prev === '<' || prev === '>';
-                const next_eq = i + 2 < code.length && code[i + 2] === '=';
-                assert(!(code[i] === '=' && code[i + 1] === '=' && !prev_eq && !next_eq), `Loose == in ${file}:${ln}`);
-                assert(!(code[i] === '!' && code[i + 1] === '=' && !next_eq), `Loose != in ${file}:${ln}`);
-            }
-        }
-    }
+    for (const file of js_files) check_js_file(file, legacy);
     for (const dir_path of dirs) {
         const enumerator = Gio.File.new_for_path(dir_path).enumerate_children(
             'standard::name', Gio.FileQueryInfoFlags.NONE, null,
@@ -101,9 +111,6 @@ function verify_page_rules_and_lint(js_files, dirs) {
             `Directory density violation: ${dir_path} has ${visible.length} visible entries (max 8)`);
         for (const name of visible) {
             if (dir_path === REPO_ROOT && name === 'core') continue;
-            if (dir_path === REPO_ROOT && name === 'core') continue;
-            if (dir_path === REPO_ROOT && name === 'core') continue;
-            if (dir_path === REPO_ROOT && name === 'core') continue;
             const stem = (name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name).toLowerCase();
             assert(!BANNED_STEMS.has(stem), `Banned generic name '${name}' in ${dir_path}`);
         }
@@ -112,24 +119,26 @@ function verify_page_rules_and_lint(js_files, dirs) {
 
 function verify_boundaries_and_invariants() {
     const shared = [
-        'shell/prefs.js', 'core/tray/dbus_specs.js', 'core/ui/icon_style.js',
-        'shell/ui/settings/color.js', 'core/ui/settings/gsettings.js', 'shell/ui/settings/prefs_pages.js',
-        'shell/ui/settings/rows.js', 'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js',
+        'shell/prefs.js', 'core/tray/dbus_specs.js', 'core/tray/sni_properties.js',
+        'core/ui/icon_style.js', 'shell/ui/settings/color.js', 'core/ui/settings/gsettings.js',
+        'shell/ui/settings/prefs_pages.js', 'shell/ui/settings/rows.js',
+        'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js',
     ];
     const compositor_only = ['gi://Meta', 'gi://Clutter', 'gi://St', 'gi://Shell', 'resource:///org/gnome/shell/'];
     for (const rel of shared) {
         for (const raw of read_text(GLib.build_filenamev([REPO_ROOT, rel])).split('\n')) {
-            const trimmed = raw.trimStart();
-            if (trimmed.startsWith('//')) continue;
+            if (raw.trimStart().startsWith('//')) continue;
             for (const sym of compositor_only) {
                 assert(!raw.includes(sym), `Process-boundary violation: ${rel} imports '${sym}'`);
             }
         }
     }
     const check_files = [
-        'shell/extension.js', 'shell/prefs.js', 'shell/ui/settings/prefs_pages.js', 'shell/tray/watcher.js',
-        'shell/tray/item_proxy.js', 'shell/tray/panel_icon.js', 'shell/tray/dbus_menu.js',
-        'shell/tray/legacy_tray.js', 'metadata.json', 'shell/schemas/org.gnome.shell.extensions.shoal.gschema.xml',
+        'shell/extension.js', 'shell/prefs.js', 'shell/ui/settings/prefs_pages.js',
+        'core/tray/sni_properties.js', 'shell/tray/watcher.js', 'shell/tray/watcher_bus.js',
+        'shell/tray/item_proxy.js', 'shell/tray/panel_icon.js', 'shell/tray/icon_resolver.js',
+        'shell/tray/dbus_menu.js', 'shell/tray/menu_builder.js', 'shell/tray/legacy_tray.js',
+        'metadata.json', 'shell/schemas/org.gnome.shell.extensions.shoal.gschema.xml',
         'shell/ui/settings/rows.js', 'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js',
     ];
     const combined = check_files.map((rel) => read_text(GLib.build_filenamev([REPO_ROOT, rel]))).join('\n');
@@ -142,7 +151,7 @@ function verify_boundaries_and_invariants() {
         'Derived from Ubuntu AppIndicator Support', 'org.kde.StatusNotifierWatcher',
         'org.freedesktop.StatusNotifierWatcher', '[shoal] sni-refresh', '[shoal] dbusmenu-reload',
         '"51"', '"settings-schema": "org.gnome.shell.extensions.shoal"',
-        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.7.3', '"name": "Studio 2201: Shoal (System Tray)"',
+        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.7.4', '"name": "Studio 2201: Shoal (System Tray)"',
         'Sync Color Across Suite', 'sync_color_across_suite', 'BORDER_PRESETS',
         'this.unload_theme()', 'load_stylesheet(file)', 'Support &amp; Community',
         'NewMenu', 'NewIconThemePath', 'MAX_PATH_CACHE = 128', 'clear_icon_path_cache()',
@@ -154,7 +163,6 @@ function verify_boundaries_and_invariants() {
     const prefs_pages = read_text(GLib.build_filenamev([REPO_ROOT, 'shell/ui/settings/prefs_pages.js']));
     assert(!/new Gtk\.Label\(\{[^}]*&amp;/s.test(prefs_pages), 'Gtk.Label must not contain raw &amp; without use_markup');
 }
-
 
 function verify_installed_layout() {
     const dist = GLib.build_filenamev([REPO_ROOT, 'dist']);
@@ -177,14 +185,15 @@ function verify_installed_layout() {
             for (const match of read_text(full).matchAll(pattern)) {
                 const target = Gio.File.new_for_path(full).get_parent().resolve_relative_path(match[1]);
                 assert(target.query_exists(null),
-                    'the installed layout does not resolve ' + match[1] + ' from ' + name);
+                    `the installed layout does not resolve ${match[1]} from ${name}`);
             }
         }
         enumerator.close(null);
     }
 }
 
-const js_files = [], dirs = [];
+const js_files = [];
+const dirs = [];
 walk_repo(REPO_ROOT, js_files, dirs);
 verify_page_rules_and_lint(js_files, dirs);
 verify_boundaries_and_invariants();

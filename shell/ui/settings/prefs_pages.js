@@ -18,7 +18,10 @@ function add_link_row(group, title, subtitle, button_label, url, fallback_url = 
         const win = btn.get_root?.() ?? null;
         const launcher = new Gtk.UriLauncher({ uri: url });
         launcher.launch(win, null, (_l, res) => {
-            try { launcher.launch_finish(res); } catch (_e) {
+            try {
+                launcher.launch_finish(res);
+            } catch (err) {
+                console.warn('[shoal] URI launch failed:', err);
                 if (fallback_url) new Gtk.UriLauncher({ uri: fallback_url }).launch(win, null, null);
             }
         });
@@ -38,7 +41,7 @@ function add_header_group(page, version_name) {
         title: 'Shoal Release Version',
         subtitle: 'Zero-subprocess, zero-telemetry StatusNotifierWatcher extension for GNOME Shell',
     });
-    const clean_ver = String(version_name || '1.7.3').replace(/^v/, '');
+    const clean_ver = String(version_name || '1.7.4').replace(/^v/, '');
     ver_row.add_suffix(new Gtk.Label({
         label: `v${clean_ver}`, valign: Gtk.Align.CENTER, css_classes: ['monospace'],
     }));
@@ -92,7 +95,7 @@ function add_support_group(page) {
     page.add(support_group);
 }
 
-export function build_about_page(version_name = 'v1.7.3') {
+export function build_about_page(version_name = 'v1.7.4') {
     const page = new Adw.PreferencesPage({
         title: 'About & Support',
         icon_name: 'help-about-symbolic',

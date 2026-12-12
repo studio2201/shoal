@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Bounded GNOME Shell PopupMenu tree builder and shared Shoal menu item helpers.
+
+import St from 'gi://St';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import { unpack_variant } from '../../core/tray/dbus_specs.js';
+
+const MAX_MENU_ITEMS = 96;
+const MAX_MENU_DEPTH = 3;
+
+function unpack_prop(props, key, def = null) {
+    return unpack_variant(props[key], def);
+}
+
+function strip_mnemonic_underscores(label) {
+    if (typeof label !== 'string' || !label) return '';
+    return label.replace(/__|(^|[\s(])_([A-Za-z0-9])/g, (_m, p1, p2) => (p2 ? `${p1}${p2}` : '_'));
+}
+
+export function append_prefs_menu_item(popup_menu, extension, add_separator = false) {
+    if (add_separator) {
+        popup_menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+    }
+    const prefs_item = new PopupMenu.PopupMenuItem('Shoal Settings & About…');
+    prefs_item.connect('activate', () => {
+        try {
+            extension?.openPreferences();
+        } catch (err) {
+            console.warn('[shoal] Failed to open preferences:', err);
+        }
+    });
+    popup_menu.addMenuItem(prefs_item);
+}
+
+function append_submenu_node(target_menu, info, sub_nodes, count, depth, handlers) {
+    const sub_item = new PopupMenu.PopupSubMenuMenuItem(info.label || 'Submenu');
+    sub_item.setSensitive(info.enabled);
+    sub_item.menu.connect('open-state-changed', (_m, is_open) => {
+        handlers?.on_submenu_state?.(info.item_id, sub_item.menu, is_open);
+    });
+    const next_count = populate_menu_children(sub_item.menu, sub_nodes, count + 1, depth + 1, handlers);
+    target_menu.addMenuItem(sub_item);
+    return next_count;
+}
+
+function append_leaf_node(target_menu, item_id, label, props, count, on_activate) {
+    const icon_name = unpack_prop(props, 'icon-name', '');
+    if (!label && !icon_name) return count;
+
+    const enabled = unpack_prop(props, 'enabled', true) !== false;
+    const toggle_type = unpack_prop(props, 'toggle-type', '');
+    const toggle_state = unpack_prop(props, 'toggle-state', 0);
+
+    const menu_item = new PopupMenu.PopupMenuItem(label);
+    menu_item.setSensitive(enabled);
+    if (toggle_type === 'checkmark') {
+        menu_item.setOrnament(toggle_state === 1 ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+    } else if (toggle_type === 'radio') {
+        menu_item.setOrnament(toggle_state === 1 ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+    }
+    if (icon_name) {
+        const icon = new St.Icon({ icon_name, style_class: 'popup-menu-icon' });
+        menu_item.insert_child_at_index(icon, 1);
+    }
+    menu_item.connect('activate', () => on_activate?.(item_id));
+    target_menu.addMenuItem(menu_item);
+    return count + 1;
+}
+
+function append_menu_node(target_menu, node_variant, count, depth, handlers) {
+    if (count >= MAX_MENU_ITEMS || depth > MAX_MENU_DEPTH) return count;
+    const [id_v, props_v, children_v] = node_variant.unpack();
+    const item_id = id_v.deep_unpack();
+    const props = props_v.unpack();
+
+    if (unpack_prop(props, 'visible', true) === false) return count;
+    if (unpack_prop(props, 'type', 'standard') === 'separator') {
+        target_menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        return count + 1;
+    }
+
+    const label = strip_mnemonic_underscores(unpack_prop(props, 'label', ''));
+    const enabled = unpack_prop(props, 'enabled', true) !== false;
+    const children_display = unpack_prop(props, 'children-display', '');
+    const sub_nodes = children_v.unpack();
+
+    if ((children_display === 'submenu' || sub_nodes.length > 0) && depth < MAX_MENU_DEPTH) {
+        return append_submenu_node(
+            target_menu, { item_id, label, enabled }, sub_nodes, count, depth, handlers,
+        );
+    }
+    return append_leaf_node(target_menu, item_id, label, props, count, handlers?.on_activate);
+}
+
+export function populate_menu_children(target_menu, children_variants, start_count, depth, handlers) {
+    let count = start_count;
+    for (const child_v of children_variants) {
+        if (count >= MAX_MENU_ITEMS) break;
+        count = append_menu_node(target_menu, child_v.unpack(), count, depth, handlers);
+    }
+    return count;
+}

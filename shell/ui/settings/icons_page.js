@@ -25,7 +25,10 @@ function add_size_group(page, settings) {
         'Icon Size Override (px, 0 = Auto)', 'Set 0 for automatic GNOME panel scaling, or 16–48 px for fixed size',
         settings.icon_size(), 0, 48, 2, (v) => {
             const cur = settings.icon_size();
-            const next = v > 0 && v < 16 ? (cur >= 16 ? 0 : 16) : v;
+            let next = v;
+            if (v > 0 && v < 16) {
+                next = cur >= 16 ? 0 : 16;
+            }
             if (sz_spin.get_value_as_int() !== next) sz_spin.set_value(next);
             settings.set_icon_size(next);
         },
@@ -97,7 +100,8 @@ function add_color_group(page, settings) {
         preset_labels, init_idx >= 0 ? init_idx : BORDER_PRESETS.length,
         (idx) => {
             if (idx >= 0 && idx < BORDER_PRESETS.length) {
-                const css_color = BORDER_PRESETS[idx][1], next_rgba = new Gdk.RGBA();
+                const css_color = BORDER_PRESETS[idx][1];
+                const next_rgba = new Gdk.RGBA();
                 settings.set_attention_color_rgba(css_color);
                 if (next_rgba.parse(css_color)) color_btn.set_rgba(next_rgba);
                 sync_btn.set_label('Sync Suite Color');

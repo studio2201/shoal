@@ -24,6 +24,7 @@ export function unpack_variant(val, def = null) {
         }
         return cur ?? def;
     } catch (_e) {
+        /* non-variant or malformed GLib.Variant falls back to default */
         return def;
     }
 }

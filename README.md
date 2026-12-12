@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="brand/icon-160.png" width="128" height="128" alt="Shoal Icon" />
+  <img src="shell/brand/icon-160.png" width="128" height="128" alt="Shoal Icon" />
 </p>
 
 # Shoal
@@ -31,7 +31,7 @@ Derived from [Ubuntu AppIndicator and KStatusNotifierItem Support](https://githu
 
 ## Quick Install
 
-Download `shoal@studio2201.github.io.shell-extension.zip` from [**GitHub Releases (`v1.7.3`)**](https://github.com/studio2201/shoal/releases/latest):
+Download `shoal@studio2201.github.io.shell-extension.zip` from [**GitHub Releases (`v1.7.4`)**](https://github.com/studio2201/shoal/releases/latest):
 
 ```bash
 gnome-extensions install --force shoal@studio2201.github.io.shell-extension.zip
@@ -52,7 +52,7 @@ gnome-extensions prefs shoal@studio2201.github.io
 | :--- | :--- |
 | **1. Tray & Panel** | Top Bar Position (`Right Box — Near Quick Settings`, `Center Box — Near Clock`, `Left Box — Near Activities`), Top Bar Order Index (`0–10`), Compact Indicator Spacing toggle, Legacy XWayland System Tray (`Shell.TrayManager`) toggle, Middle-Click Action (`Secondary Activate`, `Open Context Menu`, `Disabled`), Scroll Wheel Forwarding toggle, Show `"Shoal Settings & About…"` in Tray Menus toggle, and **Reset to Shoal Defaults**. |
 | **2. Icons & Effects** | Icon Size Override (`0 = Auto`, `16–48 px`), Icon Opacity (`64–255`), Desaturation Toward Monochrome (`0–100%`), Icon Brightness Shift (`-100%` to `+100%`), Icon Contrast Shift (`-100%` to `+100%`), Attention Indicator Accent Color picker, **Quick Color Presets** (*Gruvbox Amber*, *Kelp Emerald*, *Ocean Cyan*, *Coral Red*, *Custom Color*), and **Sync Color Across Suite** (`Sync Suite Color`). |
-| **3. About & Support** | Release version (`v1.7.3`), `GPL-3.0-or-later` license & Ubuntu AppIndicator attribution, **Star Shoal on GitHub**, **Tuition, Not Coffee — Help send my daughter to college**, **Project Website**, and **Report an Issue**. |
+| **3. About & Support** | Release version (`v1.7.4`), `GPL-3.0-or-later` license & Ubuntu AppIndicator attribution, **Star Shoal on GitHub**, **Tuition, Not Coffee — Help send my daughter to college**, **Project Website**, and **Report an Issue**. |
 
 ---
 
@@ -68,16 +68,13 @@ Shoal works out of the box across **GNOME Shell 51** on **Fedora, Debian, Ubuntu
 
 ## Verification & Development
 
-Shoal enforces strict architectural invariants (`16..=256` lines per `.js` file, `<= 200` chars per line, `<= 8` visible entries per directory, zero banned filenames, and strict process-boundary separation between `prefs.js` and compositor modules) verified by `tests/verify.js`:
+Shoal enforces strict architectural invariants (`16..=256` lines per `.js` file, `<= 128` chars per line, `<= 8` visible entries per directory, zero banned filenames, and strict process-boundary separation between `prefs.js` and compositor modules) verified by `tests/test_functional.js`, `tests/test_refusal.js`, and `harbor verify shoal`:
 
 ```bash
-xmllint --noout extension/schemas/*.xml
-glib-compile-schemas --strict --dry-run extension/schemas
-gjs -m tests/verify.js
-gnome-extensions pack extension --force --out-dir=dist \
-  --schema=schemas/org.gnome.shell.extensions.shoal.gschema.xml \
-  --extra-source=tray --extra-source=ui
-pipx run shexli dist/shoal@studio2201.github.io.shell-extension.zip
+xmllint --noout shell/schemas/*.xml
+glib-compile-schemas --strict --dry-run shell/schemas
+make verify
+make pack
 ```
 
 ---

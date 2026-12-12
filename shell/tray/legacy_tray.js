@@ -6,10 +6,22 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
-import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {
-    compute_effect_params, compute_effective_icon_size, compute_icon_opacity, resolve_panel_box_name,
+    compute_effect_params,
+    compute_effective_icon_size,
+    compute_icon_opacity,
+    resolve_panel_box_name,
 } from '../../core/ui/icon_style.js';
+import { append_prefs_menu_item } from './menu_builder.js';
+
+function safe_disconnect(obj, sig_id) {
+    if (!obj || !sig_id) return;
+    try {
+        obj.disconnect(sig_id);
+    } catch (err) {
+        console.debug('[shoal] Legacy tray signal disconnect failed:', err);
+    }
+}
 
 export class LegacyTray {
     constructor(settings, extension) {
@@ -32,16 +44,20 @@ export class LegacyTray {
     enable() {
         if (this.tray_manager !== null) return;
         if (typeof Shell.TrayManager !== 'function') return;
+        let mgr = null;
         try {
-            const mgr = new Shell.TrayManager();
+            mgr = new Shell.TrayManager();
             this._signals.push(
                 mgr.connect('tray-icon-added', (_mgr, icon) => this._on_icon_added(icon)),
                 mgr.connect('tray-icon-removed', (_mgr, icon) => this._on_icon_removed(icon)),
             );
             mgr.manage_screen(Main.panel);
             this.tray_manager = mgr;
-        } catch (_e) {
-            for (const id of this._signals) { try { mgr.disconnect(id); } catch (_d) { /* ignore */ } }
+        } catch (err) {
+            console.warn('[shoal] Legacy tray init failed:', err);
+            if (mgr) {
+                for (const id of this._signals) safe_disconnect(mgr, id);
+            }
             this._signals.length = 0;
             this.tray_manager = null;
         }
@@ -72,7 +88,9 @@ export class LegacyTray {
 
         const evt_id = btn.connect('event', (_a, event) => {
             const t = event.type();
-            if (t !== Clutter.EventType.BUTTON_PRESS && t !== Clutter.EventType.TOUCH_BEGIN) return Clutter.EVENT_PROPAGATE;
+            if (t !== Clutter.EventType.BUTTON_PRESS && t !== Clutter.EventType.TOUCH_BEGIN) {
+                return Clutter.EVENT_PROPAGATE;
+            }
             const b = t === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;
             if (b === Clutter.BUTTON_SECONDARY && this.settings.show_settings_in_menu()) btn.menu.toggle();
             else tray_icon.click?.(event);
@@ -87,8 +105,9 @@ export class LegacyTray {
             Main.panel.addToStatusArea(role, btn, order, pos);
             const destroy_id = tray_icon.connect?.('destroy', () => this._on_icon_removed(tray_icon)) ?? 0;
             this._buttons.set(tray_icon, { btn, destroy_id, evt_id });
-        } catch (_e) {
-            try { btn.disconnect(evt_id); } catch (_d) { /* ignore */ }
+        } catch (err) {
+            console.warn('[shoal] Legacy tray addToStatusArea failed:', role, err);
+            safe_disconnect(btn, evt_id);
             btn.destroy();
         }
     }
@@ -96,22 +115,24 @@ export class LegacyTray {
     _sync_btn_menu(btn) {
         btn.menu.removeAll();
         if (!this.settings.show_settings_in_menu()) return;
-        const prefs_item = new PopupMenu.PopupMenuItem('Shoal Settings & About…');
-        prefs_item.connect('activate', () => { try { this.extension?.openPreferences(); } catch (_e) { /* ignore */ } });
-        btn.menu.addMenuItem(prefs_item);
+        append_prefs_menu_item(btn.menu, this.extension, false);
     }
 
     _apply_icon_fx(icon, btn) {
         const fx = compute_effect_params(
-            this.settings.icon_saturation(), this.settings.icon_brightness(), this.settings.icon_contrast(),
+            this.settings.icon_saturation(),
+            this.settings.icon_brightness(),
+            this.settings.icon_contrast(),
         );
         icon.remove_effect_by_name?.('shoal-desaturate');
         icon.remove_effect_by_name?.('shoal-bc');
-        if (fx.has_desaturate) icon.add_effect_with_name?.('shoal-desaturate',
-            new Clutter.DesaturateEffect({ factor: fx.desaturate }));
+        if (fx.has_desaturate) {
+            icon.add_effect_with_name?.('shoal-desaturate', new Clutter.DesaturateEffect({ factor: fx.desaturate }));
+        }
         if (fx.has_brightness_contrast) {
             const bc = new Clutter.BrightnessContrastEffect();
-            bc.set_brightness(fx.brightness); bc.set_contrast(fx.contrast);
+            bc.set_brightness(fx.brightness);
+            bc.set_contrast(fx.contrast);
             icon.add_effect_with_name?.('shoal-bc', bc);
         }
         if (this.settings.compact_mode()) btn.add_style_class_name('shoal-indicator-compact');
@@ -122,9 +143,13 @@ export class LegacyTray {
         const entry = this._buttons.get(tray_icon);
         if (!entry) return;
         this._buttons.delete(tray_icon);
-        if (entry.destroy_id) try { tray_icon.disconnect(entry.destroy_id); } catch (_e) { /* ignore */ }
-        if (entry.evt_id) try { entry.btn.disconnect(entry.evt_id); } catch (_e) { /* ignore */ }
-        try { entry.btn.destroy(); } catch (_e) { /* ignore */ }
+        safe_disconnect(tray_icon, entry.destroy_id);
+        safe_disconnect(entry.btn, entry.evt_id);
+        try {
+            entry.btn.destroy();
+        } catch (err) {
+            console.debug('[shoal] Legacy tray button destroy failed:', err);
+        }
     }
 
     refresh_style() {
@@ -132,9 +157,13 @@ export class LegacyTray {
         const opacity = compute_icon_opacity(this.settings.icon_opacity());
         for (const [icon, entry] of this._buttons.entries()) {
             try {
-                icon.set_size?.(size, size); icon.opacity = opacity;
-                this._sync_btn_menu(entry.btn); this._apply_icon_fx(icon, entry.btn);
-            } catch (_e) { /* ignore */ }
+                icon.set_size?.(size, size);
+                icon.opacity = opacity;
+                this._sync_btn_menu(entry.btn);
+                this._apply_icon_fx(icon, entry.btn);
+            } catch (err) {
+                console.warn('[shoal] Legacy tray refresh_style failed:', err);
+            }
         }
     }
 
@@ -158,11 +187,13 @@ export class LegacyTray {
 
     disable() {
         if (this.tray_manager !== null) {
-            for (const id of this._signals) {
-                try { this.tray_manager.disconnect(id); } catch (_e) { /* ignore */ }
-            }
+            for (const id of this._signals) safe_disconnect(this.tray_manager, id);
             this._signals.length = 0;
-            try { this.tray_manager.unmanage_screen(); } catch (_e) { /* ignore */ }
+            try {
+                this.tray_manager.unmanage_screen();
+            } catch (err) {
+                console.debug('[shoal] Legacy tray unmanage_screen failed:', err);
+            }
             this.tray_manager = null;
         }
         for (const icon of Array.from(this._buttons.keys())) this._on_icon_removed(icon);

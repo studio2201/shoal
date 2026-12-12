@@ -22,7 +22,11 @@ function add_panel_group(page, settings) {
     const [pos_row, pos_combo] = make_combo_row(
         'Top Bar Position', 'Panel area where StatusNotifier and AppIndicator icons are placed',
         pos_labels, TRAY_POSITIONS.indexOf(settings.tray_pos()),
-        (idx) => { if (idx >= 0 && idx < TRAY_POSITIONS.length) settings.set_tray_pos(TRAY_POSITIONS[idx]); },
+        (idx) => {
+            if (idx >= 0 && idx < TRAY_POSITIONS.length) {
+                settings.set_tray_pos(TRAY_POSITIONS[idx]);
+            }
+        },
     );
     const [ord_row, ord_spin] = make_spin_row(
         'Top Bar Order Index', 'Relative placement order within the chosen top-bar box (0–10)',

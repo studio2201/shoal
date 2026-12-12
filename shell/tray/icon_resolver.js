@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Icon theme lookup cache, FNV-1a pixmap hashing, and St.ImageContent icon resolver.
+
+import Cogl from 'gi://Cogl';
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+import St from 'gi://St';
+import { argb32_to_rgba, select_best_pixmap } from '../../core/tray/dbus_specs.js';
+
+const ICON_EXTS = Object.freeze(['', '.svg', '.png', '.xpm']);
+const ICON_SUBDIRS = Object.freeze([
+    '', 'hicolor/scalable/apps', 'hicolor/symbolic/apps', 'hicolor/scalable/status',
+    'hicolor/symbolic/status', 'hicolor/48x48/apps', 'hicolor/32x32/apps',
+    'hicolor/24x24/apps', 'hicolor/16x16/apps', 'hicolor/48x48/status',
+    'hicolor/32x32/status', 'hicolor/24x24/status', 'hicolor/16x16/status',
+]);
+const MAX_PATH_CACHE = 128;
+const PATH_CACHE = new Map();
+
+export function clear_icon_path_cache() {
+    PATH_CACHE.clear();
+}
+
+function has_themed_icon(name) {
+    try {
+        return Boolean(new St.IconTheme().has_icon?.(name));
+    } catch (err) {
+        console.debug('[shoal] St.IconTheme lookup failed:', err);
+        return true;
+    }
+}
+
+function find_theme_file(theme_path, icon_name) {
+    if (!icon_name) return null;
+    if (icon_name.startsWith('/')) {
+        return GLib.file_test(icon_name, GLib.FileTest.IS_REGULAR)
+            ? Gio.File.new_for_path(icon_name)
+            : null;
+    }
+    const cache_key = `${theme_path || ''}\0${icon_name}`;
+    if (PATH_CACHE.has(cache_key)) return PATH_CACHE.get(cache_key);
+
+    let found = null;
+    if (theme_path) {
+        outer: for (const sub of ICON_SUBDIRS) {
+            for (const ext of ICON_EXTS) {
+                const parts = sub ? [theme_path, sub, `${icon_name}${ext}`] : [theme_path, `${icon_name}${ext}`];
+                const full = GLib.build_filenamev(parts);
+                if (GLib.file_test(full, GLib.FileTest.IS_REGULAR)) {
+                    found = Gio.File.new_for_path(full);
+                    break outer;
+                }
+            }
+        }
+    }
+    if (found) {
+        if (PATH_CACHE.size >= MAX_PATH_CACHE) PATH_CACHE.clear();
+        PATH_CACHE.set(cache_key, found);
+    }
+    return found;
+}
+
+function hash_pixmap_bytes(b) {
+    let hash = 2166136261;
+    const blen = b.length ?? b.byteLength ?? 0;
+    const step = Math.max(1, blen >> 8);
+    for (let i = 0; i < blen; i += step) {
+        hash = Math.imul(hash ^ b[i], 16777619) >>> 0;
+    }
+    return hash;
+}
+
+function build_pixmap_content(best) {
+    const rgba = argb32_to_rgba(best.bytes, best.width * best.height);
+    const content = St.ImageContent.new_with_preferred_size(best.width, best.height);
+    const gbytes = GLib.Bytes.new(rgba);
+    const fmt = Cogl.PixelFormat.RGBA_8888_PRE ?? Cogl.PixelFormat.RGBA_8888;
+    if (content.set_bytes.length >= 6) {
+        const cogl_ctx = global.stage.context.get_backend().get_cogl_context();
+        content.set_bytes(cogl_ctx, gbytes, fmt, best.width, best.height, best.width * 4);
+    } else {
+        content.set_bytes(gbytes, fmt, best.width, best.height, best.width * 4);
+    }
+    return content;
+}
+
+export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
+    const wanted = is_attn && proxy.attention_icon_name
+        ? proxy.attention_icon_name
+        : proxy.icon_name;
+    const pixmaps = is_attn && proxy.attention_icon_pixmap.length > 0
+        ? proxy.attention_icon_pixmap
+        : proxy.icon_pixmap;
+
+    if (wanted) {
+        const theme_file = find_theme_file(proxy.icon_theme_path, wanted);
+        if (theme_file || has_themed_icon(wanted) || pixmaps.length === 0) {
+            const rev = wanted.startsWith('/') ? proxy._icon_rev : 0;
+            const key = `named:${proxy.icon_theme_path}:${wanted}:${theme_file ? 1 : 0}:${rev}`;
+            if (prev_key === key) return null;
+            const gicon = theme_file
+                ? new Gio.FileIcon({ file: theme_file })
+                : new Gio.ThemedIcon({ name: wanted });
+            return { key, gicon };
+        }
+    }
+
+    const best = select_best_pixmap(pixmaps, size * scale);
+    if (best) {
+        try {
+            const hash = hash_pixmap_bytes(best.bytes);
+            const px_key = `px:${is_attn ? 1 : 0}:${best.width}x${best.height}:${hash}`;
+            if (prev_key === px_key) return null;
+            return { key: px_key, gicon: build_pixmap_content(best) };
+        } catch (err) {
+            console.warn('[shoal] Pixmap icon render failed:', err);
+        }
+    }
+
+    return { key: 'fallback', icon_name: 'application-x-executable-symbolic' };
+}

@@ -3,21 +3,28 @@
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import { FDO_WATCHER_XML, WATCHER_XML, argb32_to_rgba, parse_sni_service,
-    select_best_pixmap, unpack_variant } from '../core/tray/dbus_specs.js';
+import {
+    FDO_WATCHER_XML, WATCHER_XML, argb32_to_rgba, parse_sni_service, select_best_pixmap, unpack_variant,
+} from '../core/tray/dbus_specs.js';
+import {
+    SNI_IFACES, SNI_SIGNAL_NAMES, apply_sni_properties, create_initial_item_state,
+    unpack_bool, unpack_pixmaps, unpack_str,
+} from '../core/tray/sni_properties.js';
 import {
     DEFAULT_PANEL_ICON_SIZE, build_icon_inline_style, build_indicator_style_classes,
     compute_effect_params, compute_effective_icon_size, compute_icon_opacity, resolve_panel_box_name,
 } from '../core/ui/icon_style.js';
-import { SUITE_COLOR_TARGETS,
-    format_rgba, is_dark_rgba, parse_rgba, sync_color_across_suite, text_color_for_css } from '../shell/ui/settings/color.js';
+import {
+    SUITE_COLOR_TARGETS, format_rgba, is_dark_rgba, parse_rgba, sync_color_across_suite, text_color_for_css,
+} from '../shell/ui/settings/color.js';
 import { ExtensionSettings, MIDDLE_CLICK_ACTIONS, TRAY_POSITIONS } from '../core/ui/settings/gsettings.js';
 import { BORDER_PRESETS, build_about_page } from '../shell/ui/settings/prefs_pages.js';
-const DECODER = new TextDecoder('utf-8');
+
 const REPO_ROOT = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().get_path();
-const CODE_ROOTS = ['core', 'shell'].map((name) => GLib.build_filenamev([REPO_ROOT, name]));
-const is_code = (file) => CODE_ROOTS.some((root) => file.startsWith(root + '/'));
-function assert(cond, msg) { if (!cond) throw new Error(`Verification failed: ${msg}`); }
+
+function assert(cond, msg) {
+    if (!cond) throw new Error(`Verification failed: ${msg}`);
+}
 
 function build_settings(tmp_dir) {
     const schema_xml = 'org.gnome.shell.extensions.shoal.gschema.xml';
@@ -106,6 +113,34 @@ function verify_dbus_contract() {
         unpack_variant(dm_dict.unpack().enabled, false) === true, 'unpack_variant a{sv}');
 }
 
+function verify_sni_properties_contract() {
+    assert(SNI_IFACES.length === 3 && SNI_SIGNAL_NAMES.includes('NewMenu') &&
+        SNI_SIGNAL_NAMES.includes('NewIconThemePath'), 'sni descriptors');
+    const state = create_initial_item_state();
+    assert(state.status === 'Active' && state.category === 'ApplicationStatus' &&
+        state.item_is_menu === false && state.icon_pixmap.length === 0, 'sni initial state');
+    const props_v = new GLib.Variant('a{sv}', {
+        Id: new GLib.Variant('s', 'nextcloud'),
+        Title: new GLib.Variant('s', 'Nextcloud'),
+        Status: new GLib.Variant('s', 'NeedsAttention'),
+        IconName: new GLib.Variant('s', 'nextcloud'),
+        Menu: new GLib.Variant('o', '/MenuBar'),
+        ItemIsMenu: new GLib.Variant('b', true),
+        XAyatanaLabel: new GLib.Variant('s', '2'),
+        ToolTip: new GLib.Variant('(sa(iiay)ss)', ['icon', [], 'Syncing', 'Details']),
+    });
+    const dict = props_v.unpack();
+    assert(unpack_str(dict, 'Id') === 'nextcloud' && unpack_bool(dict, 'ItemIsMenu') === true &&
+        unpack_pixmaps(dict, 'IconPixmap').length === 0, 'sni unpack helpers');
+    apply_sni_properties(state, dict, ':1.88');
+    assert(state.id === 'nextcloud' && state.title === 'Nextcloud' && state.status === 'NeedsAttention' &&
+        state.menu_path === '/MenuBar' && state.item_is_menu === true && state.label === '2' &&
+        state.tooltip_title === 'Syncing', 'apply_sni_properties');
+    apply_sni_properties(state, {}, ':1.88');
+    assert(state.id === 'nextcloud' && state.title === 'Nextcloud' && state.status === 'Active',
+        'apply_sni_properties retains id/title on partial update');
+}
+
 function assert_labels_rendered(w, Gtk) {
     if (!w) return;
     if (w instanceof Gtk.Label) {
@@ -119,11 +154,14 @@ function assert_labels_rendered(w, Gtk) {
 }
 
 async function verify_gtk_contract(ext_settings) {
-    let Gtk = null, Adw = null;
+    let Gtk = null;
+    let Adw = null;
     try {
         Gtk = (await import('gi://Gtk?version=4.0')).default;
         Adw = (await import('gi://Adw?version=1')).default;
-    } catch (_e) { /* headless environment without GTK4/Adw typelibs */ }
+    } catch (_e) {
+        /* headless environment without GTK4/Adw typelibs */
+    }
     if (!Gtk || !Adw || !Gtk.init_check()) return;
     Adw.init();
     const page_a = build_about_page();
@@ -134,11 +172,14 @@ async function verify_gtk_contract(ext_settings) {
         try {
             Gio.resources_register(Gio.Resource.load(gres));
             const { default: ShoalPreferences } = await import('../shell/prefs.js');
-            const prefs = Object.create(ShoalPreferences.prototype), win = new Adw.PreferencesWindow();
+            const prefs = Object.create(ShoalPreferences.prototype);
+            const win = new Adw.PreferencesWindow();
             prefs.getSettings = () => ext_settings;
             prefs.fillPreferencesWindow(win);
             root_to_walk = [win];
-        } catch (e) { if (!String(e).includes('Typelib file for namespace')) throw e; }
+        } catch (e) {
+            if (!String(e).includes('Typelib file for namespace')) throw e;
+        }
     }
     for (const root of root_to_walk) assert_labels_rendered(root, Gtk);
 }
@@ -148,6 +189,7 @@ async function verify_behavioral_and_gtk_suite() {
     const { ext_settings, s, dst_xml } = build_settings(tmp_dir);
     verify_settings_contract(s);
     verify_dbus_contract();
+    verify_sni_properties_contract();
     await verify_gtk_contract(ext_settings);
     dst_xml.delete(null);
     Gio.File.new_for_path(GLib.build_filenamev([tmp_dir, 'gschemas.compiled'])).delete(null);

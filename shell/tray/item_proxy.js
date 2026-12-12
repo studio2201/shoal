@@ -4,39 +4,12 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import { unpack_variant } from '../../core/tray/dbus_specs.js';
-
-const SNI_IFACES = Object.freeze([
-    'org.kde.StatusNotifierItem',
-    'org.ayatana.StatusNotifierItem',
-    'org.freedesktop.StatusNotifierItem',
-]);
-
-const SIGNAL_NAMES = Object.freeze([
-    'NewIcon',
-    'NewAttentionIcon',
-    'NewOverlayIcon',
-    'NewTitle',
-    'NewToolTip',
-    'NewStatus',
-    'NewMenu',
-    'NewIconThemePath',
-    'XAyatanaNewLabel',
-]);
-
-function unpack_str(dict, key, fallback = '') {
-    const s = unpack_variant(dict[key]);
-    return typeof s === 'string' ? s : fallback;
-}
-
-function unpack_bool(dict, key, fallback = false) {
-    const b = unpack_variant(dict[key]);
-    return b === null ? fallback : Boolean(b);
-}
-
-function unpack_pixmaps(dict, key) {
-    const arr = unpack_variant(dict[key]);
-    return Array.isArray(arr) ? arr : [];
-}
+import {
+    SNI_IFACES,
+    SNI_SIGNAL_NAMES,
+    apply_sni_properties,
+    create_initial_item_state,
+} from '../../core/tray/sni_properties.js';
 
 export class ItemProxy {
     constructor(bus_name, obj_path, on_update, on_invalid = null) {
@@ -54,20 +27,7 @@ export class ItemProxy {
         this._has_loaded = false;
         this._icon_rev = 0;
 
-        this.id = '';
-        this.title = '';
-        this.status = 'Active';
-        this.category = 'ApplicationStatus';
-        this.icon_name = '';
-        this.attention_icon_name = '';
-        this.overlay_icon_name = '';
-        this.icon_theme_path = '';
-        this.label = '';
-        this.menu_path = '';
-        this.item_is_menu = false;
-        this.icon_pixmap = [];
-        this.attention_icon_pixmap = [];
-        this.tooltip_title = '';
+        Object.assign(this, create_initial_item_state());
 
         this._subscribe_signals();
         this.refresh_properties();
@@ -75,7 +35,7 @@ export class ItemProxy {
 
     _subscribe_signals() {
         const conn = Gio.DBus.session;
-        for (const sig of SIGNAL_NAMES) {
+        for (const sig of SNI_SIGNAL_NAMES) {
             const id = conn.signal_subscribe(
                 this.bus_name, null, sig, this.obj_path, null,
                 Gio.DBusSignalFlags.NONE, () => this._schedule_refresh(),
@@ -111,7 +71,8 @@ export class ItemProxy {
                 try {
                     const [dict] = conn.call_finish(res).unpack();
                     const props = dict.deep_unpack();
-                    if (!this._has_loaded && Object.keys(props).length === 0 && iface_idx + 1 < SNI_IFACES.length) {
+                    if (!this._has_loaded && Object.keys(props).length === 0 &&
+                        iface_idx + 1 < SNI_IFACES.length) {
                         this.refresh_properties(iface_idx + 1);
                         return;
                     }
@@ -119,15 +80,17 @@ export class ItemProxy {
                     this._iface_idx = iface_idx;
                     this._has_loaded = true;
                     this._apply_props(props);
-                    if (candidate === 'org.kde.StatusNotifierItem' && !('XAyatanaLabel' in props) &&
+                    if (candidate === 'org.kde.StatusNotifierItem' &&
+                        !('XAyatanaLabel' in props) &&
                         this._ayatana_label_supported !== false) {
                         this._fetch_ayatana_label();
                     }
-                } catch (e) {
-                    if (e?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
+                } catch (err) {
+                    if (err?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
                     if (!this._has_loaded && iface_idx + 1 < SNI_IFACES.length) {
                         this.refresh_properties(iface_idx + 1);
                     } else if (!this._has_loaded && typeof this.on_invalid === 'function') {
+                        console.debug('[shoal] SNI GetAll failed:', this.key, err);
                         this.on_invalid();
                     }
                 }
@@ -151,7 +114,9 @@ export class ItemProxy {
                         this.label = lbl;
                         if (typeof this.on_update === 'function') this.on_update(this);
                     }
-                } catch (_e) {
+                } catch (err) {
+                    if (err?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
+                    console.debug('[shoal] XAyatanaLabel unavailable:', err?.message ?? err);
                     this._ayatana_label_supported = false;
                 }
             },
@@ -160,23 +125,7 @@ export class ItemProxy {
 
     _apply_props(props) {
         this._icon_rev += 1;
-        this.id = unpack_str(props, 'Id', '') || this.id || this.bus_name;
-        this.title = 'Title' in props ? (unpack_str(props, 'Title', '') || this.id) : (this.title || this.id);
-        this.status = unpack_str(props, 'Status', '') || 'Active';
-        this.category = unpack_str(props, 'Category', '') || 'ApplicationStatus';
-        this.icon_name = unpack_str(props, 'IconName', '');
-        this.attention_icon_name = unpack_str(props, 'AttentionIconName', '');
-        this.overlay_icon_name = unpack_str(props, 'OverlayIconName', '');
-        this.icon_theme_path = unpack_str(props, 'IconThemePath', '');
-        if ('XAyatanaLabel' in props) this.label = unpack_str(props, 'XAyatanaLabel', '');
-        this.menu_path = unpack_str(props, 'Menu', '');
-        this.item_is_menu = unpack_bool(props, 'ItemIsMenu', false);
-        this.icon_pixmap = unpack_pixmaps(props, 'IconPixmap');
-        this.attention_icon_pixmap = unpack_pixmaps(props, 'AttentionIconPixmap');
-        if ('ToolTip' in props) {
-            const tt = unpack_variant(props.ToolTip);
-            this.tooltip_title = Array.isArray(tt) && tt.length >= 3 && typeof tt[2] === 'string' ? tt[2] : '';
-        }
+        apply_sni_properties(this, props, this.bus_name);
         if (typeof this.on_update === 'function') this.on_update(this);
     }
 
@@ -189,8 +138,9 @@ export class ItemProxy {
                 if (!this.cancellable || this.cancellable.is_cancelled()) return;
                 try {
                     conn.call_finish(res);
-                } catch (e) {
-                    if (e?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
+                } catch (err) {
+                    if (err?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
+                    console.debug('[shoal] SNI action failed:', method, err);
                     if (typeof on_error === 'function') on_error();
                 }
             },
@@ -203,7 +153,8 @@ export class ItemProxy {
 
     secondary_activate(x = 0, y = 0) {
         const ts = Math.floor(GLib.get_monotonic_time() / 1000) >>> 0;
-        this.call_action('SecondaryActivate', new GLib.Variant('(ii)', [Math.round(x), Math.round(y)]), () => {
+        const coords = new GLib.Variant('(ii)', [Math.round(x), Math.round(y)]);
+        this.call_action('SecondaryActivate', coords, () => {
             this.call_action('XAyatanaSecondaryActivate', new GLib.Variant('(u)', [ts]));
         });
     }
@@ -228,7 +179,11 @@ export class ItemProxy {
             this.cancellable = null;
         }
         for (const id of this._sub_ids) {
-            try { Gio.DBus.session.signal_unsubscribe(id); } catch (_e) { /* ignore */ }
+            try {
+                Gio.DBus.session.signal_unsubscribe(id);
+            } catch (_e) {
+                /* signal subscription already removed during bus teardown */
+            }
         }
         this._sub_ids.length = 0;
         this.on_update = null;

@@ -21,7 +21,10 @@ export default class ShoalPreferences extends ExtensionPreferences {
             for (const [obj, sig] of signals) obj.disconnect(sig);
             signals.length = 0;
         };
-        window.connect('close-request', () => { cleanup(); return false; });
+        window.connect('close-request', () => {
+            cleanup();
+            return false;
+        });
         window.connect('destroy', cleanup);
     }
 }
