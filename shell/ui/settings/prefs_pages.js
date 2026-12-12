@@ -2,7 +2,6 @@
 // Libadwaita Preferences About & Support page and color preset definitions for Shoal.
 
 import Adw from 'gi://Adw';
-import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
 export const BORDER_PRESETS = Object.freeze([
@@ -14,21 +13,15 @@ export const BORDER_PRESETS = Object.freeze([
 
 function add_link_row(group, title, subtitle, button_label, url, fallback_url = null) {
     const row = new Adw.ActionRow({ title, subtitle });
-    const btn = new Gtk.Button({
-        label: button_label,
-        valign: Gtk.Align.CENTER,
-        css_classes: ['pill'],
-    });
+    const btn = new Gtk.Button({ label: button_label, valign: Gtk.Align.CENTER, css_classes: ['pill'] });
     btn.connect('clicked', () => {
-        let ok = false;
-        try {
-            ok = Boolean(Gio.AppInfo.launch_default_for_uri(url, null));
-        } catch (_e) {
-            ok = false;
-        }
-        if (!ok && fallback_url) {
-            try { Gio.AppInfo.launch_default_for_uri(fallback_url, null); } catch (_e2) { /* ignore */ }
-        }
+        const win = btn.get_root?.() ?? null;
+        const launcher = new Gtk.UriLauncher({ uri: url });
+        launcher.launch(win, null, (_l, res) => {
+            try { launcher.launch_finish(res); } catch (_e) {
+                if (fallback_url) new Gtk.UriLauncher({ uri: fallback_url }).launch(win, null, null);
+            }
+        });
     });
     row.add_suffix(btn);
     row.activatable_widget = btn;
@@ -37,7 +30,7 @@ function add_link_row(group, title, subtitle, button_label, url, fallback_url = 
 
 function add_header_group(page, version_name) {
     const header_group = new Adw.PreferencesGroup({
-        title: 'Shoal — Wayland-Native AppIndicator &amp; System Tray for GNOME 45–50',
+        title: 'Shoal — Wayland-Native AppIndicator &amp; System Tray for GNOME 51',
         description: 'Zero-subprocess KStatusNotifierItem, Ayatana AppIndicator, DBusMenu, and XWayland legacy ' +
             'system tray integration designed to pair with Kelp and Reef.',
     });
@@ -45,7 +38,7 @@ function add_header_group(page, version_name) {
         title: 'Shoal Release Version',
         subtitle: 'Zero-subprocess, zero-telemetry StatusNotifierWatcher extension for GNOME Shell',
     });
-    const clean_ver = String(version_name || '1.4.0').replace(/^v/, '');
+    const clean_ver = String(version_name || '1.7.3').replace(/^v/, '');
     ver_row.add_suffix(new Gtk.Label({
         label: `v${clean_ver}`, valign: Gtk.Align.CENTER, css_classes: ['monospace'],
     }));
@@ -65,7 +58,7 @@ function add_support_group(page) {
     const support_group = new Adw.PreferencesGroup({
         title: 'Support &amp; Community',
         description: 'If Shoal improves your daily workflow alongside Kelp and Reef, starring the repository or ' +
-            'sponsoring development helps keep GNOME 45–50 support fast and rock-solid.',
+            'sponsoring development helps keep GNOME 51 support fast and rock-solid.',
     });
     add_link_row(
         support_group,
@@ -99,7 +92,7 @@ function add_support_group(page) {
     page.add(support_group);
 }
 
-export function build_about_page(version_name = 'v1.7.2') {
+export function build_about_page(version_name = 'v1.7.3') {
     const page = new Adw.PreferencesPage({
         title: 'About & Support',
         icon_name: 'help-about-symbolic',

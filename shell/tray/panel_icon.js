@@ -18,31 +18,32 @@ import { argb32_to_rgba, select_best_pixmap } from '../../core/tray/dbus_specs.j
 
 const ICON_EXTS = Object.freeze(['', '.svg', '.png', '.xpm']);
 const ICON_SUBDIRS = Object.freeze([
-    '', 'hicolor/scalable/apps', 'hicolor/symbolic/apps',
+    '', 'hicolor/scalable/apps', 'hicolor/symbolic/apps', 'hicolor/scalable/status', 'hicolor/symbolic/status',
     'hicolor/48x48/apps', 'hicolor/32x32/apps', 'hicolor/24x24/apps', 'hicolor/16x16/apps',
+    'hicolor/48x48/status', 'hicolor/32x32/status', 'hicolor/24x24/status', 'hicolor/16x16/status',
 ]);
 const MAX_PATH_CACHE = 128;
 const PATH_CACHE = new Map();
 
-export function clear_icon_path_cache() {
-    PATH_CACHE.clear();
+export function clear_icon_path_cache() { PATH_CACHE.clear(); }
+
+function has_themed_icon(name) {
+    try { return Boolean(new St.IconTheme().has_icon?.(name)); } catch (_e) { return true; }
 }
 
 function find_theme_file(theme_path, icon_name) {
     if (!icon_name) return null;
+    if (icon_name.startsWith('/')) {
+        return GLib.file_test(icon_name, GLib.FileTest.IS_REGULAR) ? Gio.File.new_for_path(icon_name) : null;
+    }
     const cache_key = `${theme_path || ''}\0${icon_name}`;
     if (PATH_CACHE.has(cache_key)) return PATH_CACHE.get(cache_key);
     let found = null;
-    if (icon_name.startsWith('/')) {
-        if (GLib.file_test(icon_name, GLib.FileTest.IS_REGULAR)) found = Gio.File.new_for_path(icon_name);
-    } else if (theme_path) {
+    if (theme_path) {
         outer: for (const sub of ICON_SUBDIRS) {
             for (const ext of ICON_EXTS) {
                 const full = GLib.build_filenamev([theme_path, ...(sub ? [sub] : []), `${icon_name}${ext}`]);
-                if (GLib.file_test(full, GLib.FileTest.IS_REGULAR)) {
-                    found = Gio.File.new_for_path(full);
-                    break outer;
-                }
+                if (GLib.file_test(full, GLib.FileTest.IS_REGULAR)) { found = Gio.File.new_for_path(full); break outer; }
             }
         }
     }
@@ -57,14 +58,10 @@ export const ShoalPanelIcon = GObject.registerClass(
 class ShoalPanelIcon extends PanelMenu.Button {
     _init(proxy, settings, extension) {
         super._init(0.5, proxy.title || proxy.id || 'Shoal Indicator', false);
-        this.proxy = proxy;
-        this.settings = settings;
-        this.extension = extension;
-        this.dbus_menu = null;
-        this._desat_fx = null;
-        this._bc_fx = null;
-        this._icon_key = '';
-        this._last_show_prefs = null;
+        this._clickGesture?.set_enabled(false);
+        this.proxy = proxy; this.settings = settings; this.extension = extension;
+        this.dbus_menu = null; this._desat_fx = null; this._bc_fx = null;
+        this._icon_key = ''; this._last_show_prefs = null;
 
         this.add_style_class_name('shoal-indicator');
         this._box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
@@ -75,9 +72,7 @@ class ShoalPanelIcon extends PanelMenu.Button {
         this._label = new St.Label({
             style_class: 'shoal-indicator-label', y_align: Clutter.ActorAlign.CENTER, visible: false,
         });
-        this._box.add_child(this._icon);
-        this._box.add_child(this._label);
-        this.add_child(this._box);
+        this._box.add_child(this._icon); this._box.add_child(this._label); this.add_child(this._box);
 
         this._evt_id = this.connect('event', (_actor, event) => this._on_event(event));
         this._menu_id = this.menu.connect('open-state-changed', (_menu, is_open) => {
@@ -85,6 +80,8 @@ class ShoalPanelIcon extends PanelMenu.Button {
         });
         this.sync_from_proxy();
     }
+
+    setMenu(menu) { super.setMenu(menu); this._clickGesture?.set_enabled(false); }
 
     sync_from_proxy() {
         if (!this.proxy || !this.settings) return;
@@ -109,20 +106,24 @@ class ShoalPanelIcon extends PanelMenu.Button {
 
     _update_icon_gicon(is_attn) {
         const size = compute_effective_icon_size(this.settings.icon_size());
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor || 1;
         const wanted = is_attn && this.proxy.attention_icon_name ? this.proxy.attention_icon_name : this.proxy.icon_name;
+        const pixmaps = is_attn && this.proxy.attention_icon_pixmap.length > 0
+            ? this.proxy.attention_icon_pixmap : this.proxy.icon_pixmap;
 
         if (wanted) {
             const theme_file = find_theme_file(this.proxy.icon_theme_path, wanted);
-            const key = `named:${this.proxy.icon_theme_path}:${wanted}:${theme_file ? 1 : 0}`;
-            if (this._icon_key === key) return;
-            this._icon_key = key;
-            this._icon.gicon = theme_file ? new Gio.FileIcon({ file: theme_file }) : new Gio.ThemedIcon({ name: wanted });
-            return;
+            if (theme_file || has_themed_icon(wanted) || pixmaps.length === 0) {
+                const rev = wanted.startsWith('/') ? this.proxy._icon_rev : 0;
+                const key = `named:${this.proxy.icon_theme_path}:${wanted}:${theme_file ? 1 : 0}:${rev}`;
+                if (this._icon_key === key) return;
+                this._icon_key = key;
+                this._icon.gicon = theme_file ? new Gio.FileIcon({ file: theme_file }) : new Gio.ThemedIcon({ name: wanted });
+                return;
+            }
         }
 
-        const pixmaps = is_attn && this.proxy.attention_icon_pixmap.length > 0
-            ? this.proxy.attention_icon_pixmap : this.proxy.icon_pixmap;
-        const best = select_best_pixmap(pixmaps, size);
+        const best = select_best_pixmap(pixmaps, size * scale);
         if (best) {
             try {
                 let hash = 2166136261;
@@ -148,8 +149,9 @@ class ShoalPanelIcon extends PanelMenu.Button {
 
     apply_visual_style(is_attn = (this.proxy?.status === 'NeedsAttention')) {
         if (!this.settings || !this._icon) return;
-        this._icon.icon_size = compute_effective_icon_size(this.settings.icon_size());
-        this._icon.style = build_icon_inline_style(this.settings.icon_size(), is_attn, this.settings.attention_color_rgba());
+        const raw_sz = this.settings.icon_size();
+        this._icon.icon_size = raw_sz > 0 ? compute_effective_icon_size(raw_sz) : -1;
+        this._icon.style = build_icon_inline_style(raw_sz, is_attn, this.settings.attention_color_rgba());
         this._icon.opacity = compute_icon_opacity(this.settings.icon_opacity());
         const fx = compute_effect_params(
             this.settings.icon_saturation(), this.settings.icon_brightness(), this.settings.icon_contrast(),
@@ -219,7 +221,7 @@ class ShoalPanelIcon extends PanelMenu.Button {
         const button = etype === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;
 
         if (button === 1) {
-            if (this.proxy.item_is_menu || (this.proxy._has_loaded && !this.proxy.id && this.dbus_menu)) this.menu.toggle();
+            if (this.proxy.item_is_menu) this.menu.toggle();
             else {
                 this.menu.close();
                 this.proxy.activate(x, y, () => (this.dbus_menu ? this.menu.open() : this.proxy?.context_menu(x, y)));
@@ -243,14 +245,10 @@ class ShoalPanelIcon extends PanelMenu.Button {
     destroy() {
         if (this._evt_id) try { this.disconnect(this._evt_id); } catch (_e) { /* ignore */ }
         if (this._menu_id && this.menu) try { this.menu.disconnect(this._menu_id); } catch (_e) { /* ignore */ }
-        this._evt_id = 0;
-        this._menu_id = 0;
+        this._evt_id = 0; this._menu_id = 0;
         if (this.dbus_menu) { this.dbus_menu.destroy(); this.dbus_menu = null; }
-        this._desat_fx = null;
-        this._bc_fx = null;
-        this.proxy = null;
-        this.settings = null;
-        this.extension = null;
+        this._desat_fx = null; this._bc_fx = null;
+        this.proxy = null; this.settings = null; this.extension = null;
         super.destroy();
     }
 });

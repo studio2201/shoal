@@ -29,6 +29,8 @@ export class DBusMenuClient {
         this._sub_ids = [];
         this._reload_timer = 0;
         this._last_layout = null;
+        this._open_submenus = new Set();
+        this._deferred_reload = false;
 
         this._subscribe_signals();
         this.request_layout();
@@ -46,7 +48,9 @@ export class DBusMenuClient {
     }
 
     _schedule_reload() {
-        if (this._reload_timer !== 0 || !this.cancellable || this.cancellable.is_cancelled()) return;
+        if (!this.cancellable || this.cancellable.is_cancelled()) return;
+        if (this._open_submenus.size > 0) { this._deferred_reload = true; return; }
+        if (this._reload_timer !== 0) return;
         this._reload_timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, () => {
             this._reload_timer = 0;
             this.request_layout();
@@ -55,20 +59,47 @@ export class DBusMenuClient {
         GLib.Source.set_name_by_id(this._reload_timer, '[shoal] dbusmenu-reload');
     }
 
-    about_to_show(item_id = 0) {
+    about_to_show(item_id = 0, target_menu = null) {
         if (!this.cancellable || this.cancellable.is_cancelled()) return;
         Gio.DBus.session.call(
             this.bus_name, this.menu_path, 'com.canonical.dbusmenu', 'AboutToShow',
             new GLib.Variant('(i)', [item_id]), new GLib.VariantType('(b)'),
             Gio.DBusCallFlags.NONE, 1500, this.cancellable,
             (conn, res) => {
+                if (!this.cancellable || this.cancellable.is_cancelled()) return;
+                let need_update = false;
                 try {
-                    const reply = conn.call_finish(res);
-                    const [need_update] = reply.deep_unpack();
-                    if (need_update) this.request_layout();
-                } catch (_e) {
-                    this.request_layout();
+                    const [upd] = conn.call_finish(res).deep_unpack();
+                    need_update = Boolean(upd);
+                } catch (e) {
+                    if (e?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
+                    need_update = item_id === 0;
                 }
+                if (!need_update) return;
+                if (item_id > 0 && target_menu) this.request_submenu_layout(item_id, target_menu);
+                else this.request_layout();
+            },
+        );
+    }
+
+    request_submenu_layout(item_id, target_menu) {
+        if (!this.cancellable || this.cancellable.is_cancelled()) return;
+        Gio.DBus.session.call(
+            this.bus_name, this.menu_path, 'com.canonical.dbusmenu', 'GetLayout',
+            new GLib.Variant('(iias)', [item_id, 2, []]), new GLib.VariantType('(u(ia{sv}av))'),
+            Gio.DBusCallFlags.NONE, 2500, this.cancellable,
+            (conn, res) => {
+                if (!this.cancellable || this.cancellable.is_cancelled() || !target_menu) return;
+                try {
+                    const [, sub_layout] = conn.call_finish(res).unpack();
+                    const [, , sub_children_v] = sub_layout.unpack();
+                    target_menu.removeAll();
+                    let count = 0;
+                    for (const child_v of sub_children_v.unpack()) {
+                        if (count >= MAX_MENU_ITEMS) break;
+                        count = this._append_node(target_menu, child_v.unpack(), count, 1);
+                    }
+                } catch (_e) { /* keep existing submenu items */ }
             },
         );
     }
@@ -80,12 +111,13 @@ export class DBusMenuClient {
             new GLib.Variant('(iias)', [0, -1, []]), new GLib.VariantType('(u(ia{sv}av))'),
             Gio.DBusCallFlags.NONE, 2500, this.cancellable,
             (conn, res) => {
+                if (!this.cancellable || this.cancellable.is_cancelled()) return;
                 try {
-                    const reply = conn.call_finish(res);
-                    const [, root_layout] = reply.unpack();
+                    const [, root_layout] = conn.call_finish(res).unpack();
                     this._last_layout = root_layout;
                     this.rebuild_popup_menu();
-                } catch (_e) {
+                } catch (e) {
+                    if (e?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
                     if (!this._last_layout) this.rebuild_popup_menu();
                 }
             },
@@ -156,7 +188,16 @@ export class DBusMenuClient {
             const sub_item = new PopupMenu.PopupSubMenuMenuItem(label || 'Submenu');
             sub_item.setSensitive(enabled);
             sub_item.menu.connect('open-state-changed', (_m, is_open) => {
-                if (is_open) this.about_to_show(item_id);
+                if (is_open) {
+                    this._open_submenus.add(item_id);
+                    this.about_to_show(item_id, sub_item.menu);
+                } else {
+                    this._open_submenus.delete(item_id);
+                    if (this._deferred_reload && this._open_submenus.size === 0) {
+                        this._deferred_reload = false;
+                        this._schedule_reload();
+                    }
+                }
             });
             let next_count = count + 1;
             for (const sub_v of sub_nodes) {
@@ -197,7 +238,10 @@ export class DBusMenuClient {
             try { Gio.DBus.session.signal_unsubscribe(id); } catch (_e) { /* ignore */ }
         }
         this._sub_ids.length = 0;
+        this._open_submenus.clear();
         this._last_layout = null;
         this.popup_menu = null;
+        this.extension = null;
+        this.settings = null;
     }
 }

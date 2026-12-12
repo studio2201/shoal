@@ -52,6 +52,7 @@ export class ItemProxy {
         this._sub_ids = [];
         this._refresh_timer = 0;
         this._has_loaded = false;
+        this._icon_rev = 0;
 
         this.id = '';
         this.title = '';
@@ -106,6 +107,7 @@ export class ItemProxy {
             new GLib.Variant('(s)', [candidate]), new GLib.VariantType('(a{sv})'),
             Gio.DBusCallFlags.NONE, 2500, this.cancellable,
             (conn, res) => {
+                if (!this.cancellable || this.cancellable.is_cancelled()) return;
                 try {
                     const [dict] = conn.call_finish(res).unpack();
                     const props = dict.deep_unpack();
@@ -121,7 +123,8 @@ export class ItemProxy {
                         this._ayatana_label_supported !== false) {
                         this._fetch_ayatana_label();
                     }
-                } catch (_e) {
+                } catch (e) {
+                    if (e?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
                     if (!this._has_loaded && iface_idx + 1 < SNI_IFACES.length) {
                         this.refresh_properties(iface_idx + 1);
                     } else if (!this._has_loaded && typeof this.on_invalid === 'function') {
@@ -139,6 +142,7 @@ export class ItemProxy {
             new GLib.Variant('(ss)', ['org.ayatana.StatusNotifierItem', 'XAyatanaLabel']),
             new GLib.VariantType('(v)'), Gio.DBusCallFlags.NONE, 1500, this.cancellable,
             (conn, res) => {
+                if (!this.cancellable || this.cancellable.is_cancelled()) return;
                 try {
                     const [val] = conn.call_finish(res).unpack();
                     const lbl = unpack_variant(val, '');
@@ -155,8 +159,9 @@ export class ItemProxy {
     }
 
     _apply_props(props) {
+        this._icon_rev += 1;
         this.id = unpack_str(props, 'Id', '') || this.id || this.bus_name;
-        this.title = unpack_str(props, 'Title', '') || this.title || this.id;
+        this.title = 'Title' in props ? (unpack_str(props, 'Title', '') || this.id) : (this.title || this.id);
         this.status = unpack_str(props, 'Status', '') || 'Active';
         this.category = unpack_str(props, 'Category', '') || 'ApplicationStatus';
         this.icon_name = unpack_str(props, 'IconName', '');
@@ -168,9 +173,9 @@ export class ItemProxy {
         this.item_is_menu = unpack_bool(props, 'ItemIsMenu', false);
         this.icon_pixmap = unpack_pixmaps(props, 'IconPixmap');
         this.attention_icon_pixmap = unpack_pixmaps(props, 'AttentionIconPixmap');
-        const tt = unpack_variant(props.ToolTip);
-        if (Array.isArray(tt) && tt.length >= 3 && typeof tt[2] === 'string') {
-            this.tooltip_title = tt[2];
+        if ('ToolTip' in props) {
+            const tt = unpack_variant(props.ToolTip);
+            this.tooltip_title = Array.isArray(tt) && tt.length >= 3 && typeof tt[2] === 'string' ? tt[2] : '';
         }
         if (typeof this.on_update === 'function') this.on_update(this);
     }
@@ -181,9 +186,11 @@ export class ItemProxy {
             this.bus_name, this.obj_path, this.iface_name, method,
             params_variant, null, Gio.DBusCallFlags.NONE, 1500, this.cancellable,
             (conn, res) => {
+                if (!this.cancellable || this.cancellable.is_cancelled()) return;
                 try {
                     conn.call_finish(res);
-                } catch (_e) {
+                } catch (e) {
+                    if (e?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
                     if (typeof on_error === 'function') on_error();
                 }
             },

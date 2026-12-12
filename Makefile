@@ -17,6 +17,7 @@ build:
 	@cp shell/schemas/*.gschema.xml $(DIST)/schemas/
 	@cp shell/ui/*.css $(DIST)/ui/
 	@if [ -d shell/icons ]; then mkdir -p $(DIST)/icons; cp shell/icons/*.svg $(DIST)/icons/; fi
+	@rm -rf $(DIST)/shell/schemas $(DIST)/shell/icons
 	@cp metadata.json $(DIST)/metadata.json
 	@echo 'export { default } from "./shell/extension.js";' > $(DIST)/extension.js
 	@echo 'export { default } from "./shell/prefs.js";' > $(DIST)/prefs.js
@@ -28,7 +29,8 @@ test:
 verify: test
 	@harbor verify $(NAME)
 install: pack
-	@mkdir -p $(EXTDIR) && rm -rf $(EXTDIR)/* && cp -r $(DIST)/. $(EXTDIR)/
+	@rm -rf $(EXTDIR) && mkdir -p $(EXTDIR)
+	@unzip -o -q $(DIST)/$(UUID).shell-extension.zip -d $(EXTDIR)
 	@glib-compile-schemas $(EXTDIR)/schemas
 clean:
 	@rm -rf $(DIST)

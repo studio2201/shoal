@@ -7,7 +7,9 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import { compute_effective_icon_size, compute_icon_opacity, resolve_panel_box_name } from '../../core/ui/icon_style.js';
+import {
+    compute_effect_params, compute_effective_icon_size, compute_icon_opacity, resolve_panel_box_name,
+} from '../../core/ui/icon_style.js';
 
 export class LegacyTray {
     constructor(settings, extension) {
@@ -39,6 +41,7 @@ export class LegacyTray {
             mgr.manage_screen(Main.panel);
             this.tray_manager = mgr;
         } catch (_e) {
+            for (const id of this._signals) { try { mgr.disconnect(id); } catch (_d) { /* ignore */ } }
             this._signals.length = 0;
             this.tray_manager = null;
         }
@@ -56,6 +59,7 @@ export class LegacyTray {
         }
 
         const btn = new PanelMenu.Button(0.5, 'Shoal Legacy Tray Icon', false);
+        btn._clickGesture?.set_enabled(false);
         btn.add_style_class_name('shoal-indicator');
         btn.add_style_class_name('shoal-legacy-tray-icon');
         if (this.settings.compact_mode()) btn.add_style_class_name('shoal-indicator-compact');
@@ -63,14 +67,17 @@ export class LegacyTray {
         const box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
         box.add_child(tray_icon);
         btn.add_child(box);
+        this._sync_btn_menu(btn);
+        this._apply_icon_fx(tray_icon, btn);
 
-        if (this.settings.show_settings_in_menu()) {
-            const prefs_item = new PopupMenu.PopupMenuItem('Shoal Settings & About…');
-            prefs_item.connect('activate', () => {
-                try { this.extension?.openPreferences(); } catch (_e) { /* ignore */ }
-            });
-            btn.menu.addMenuItem(prefs_item);
-        }
+        const evt_id = btn.connect('event', (_a, event) => {
+            const t = event.type();
+            if (t !== Clutter.EventType.BUTTON_PRESS && t !== Clutter.EventType.TOUCH_BEGIN) return Clutter.EVENT_PROPAGATE;
+            const b = t === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;
+            if (b === Clutter.BUTTON_SECONDARY && this.settings.show_settings_in_menu()) btn.menu.toggle();
+            else tray_icon.click?.(event);
+            return Clutter.EVENT_STOP;
+        });
 
         this._seq += 1;
         const role = `shoal-legacy-${this._seq}`;
@@ -78,31 +85,55 @@ export class LegacyTray {
         const order = this.settings.tray_order() + this._buttons.size;
         try {
             Main.panel.addToStatusArea(role, btn, order, pos);
-            tray_icon.connect?.('destroy', () => this._on_icon_removed(tray_icon));
-            this._buttons.set(tray_icon, btn);
+            const destroy_id = tray_icon.connect?.('destroy', () => this._on_icon_removed(tray_icon)) ?? 0;
+            this._buttons.set(tray_icon, { btn, destroy_id, evt_id });
         } catch (_e) {
-            if (Main.panel?.statusArea) delete Main.panel.statusArea[role];
+            try { btn.disconnect(evt_id); } catch (_d) { /* ignore */ }
             btn.destroy();
         }
     }
 
+    _sync_btn_menu(btn) {
+        btn.menu.removeAll();
+        if (!this.settings.show_settings_in_menu()) return;
+        const prefs_item = new PopupMenu.PopupMenuItem('Shoal Settings & About…');
+        prefs_item.connect('activate', () => { try { this.extension?.openPreferences(); } catch (_e) { /* ignore */ } });
+        btn.menu.addMenuItem(prefs_item);
+    }
+
+    _apply_icon_fx(icon, btn) {
+        const fx = compute_effect_params(
+            this.settings.icon_saturation(), this.settings.icon_brightness(), this.settings.icon_contrast(),
+        );
+        icon.remove_effect_by_name?.('shoal-desaturate');
+        icon.remove_effect_by_name?.('shoal-bc');
+        if (fx.has_desaturate) icon.add_effect_with_name?.('shoal-desaturate',
+            new Clutter.DesaturateEffect({ factor: fx.desaturate }));
+        if (fx.has_brightness_contrast) {
+            const bc = new Clutter.BrightnessContrastEffect();
+            bc.set_brightness(fx.brightness); bc.set_contrast(fx.contrast);
+            icon.add_effect_with_name?.('shoal-bc', bc);
+        }
+        if (this.settings.compact_mode()) btn.add_style_class_name('shoal-indicator-compact');
+        else btn.remove_style_class_name('shoal-indicator-compact');
+    }
+
     _on_icon_removed(tray_icon) {
-        const btn = this._buttons.get(tray_icon);
-        if (!btn) return;
+        const entry = this._buttons.get(tray_icon);
+        if (!entry) return;
         this._buttons.delete(tray_icon);
-        try { btn.destroy(); } catch (_e) { /* ignore */ }
+        if (entry.destroy_id) try { tray_icon.disconnect(entry.destroy_id); } catch (_e) { /* ignore */ }
+        if (entry.evt_id) try { entry.btn.disconnect(entry.evt_id); } catch (_e) { /* ignore */ }
+        try { entry.btn.destroy(); } catch (_e) { /* ignore */ }
     }
 
     refresh_style() {
         const size = compute_effective_icon_size(this.settings.icon_size());
         const opacity = compute_icon_opacity(this.settings.icon_opacity());
-        const compact = this.settings.compact_mode();
-        for (const [icon, btn] of this._buttons.entries()) {
+        for (const [icon, entry] of this._buttons.entries()) {
             try {
-                icon.set_size?.(size, size);
-                icon.opacity = opacity;
-                if (compact) btn.add_style_class_name('shoal-indicator-compact');
-                else btn.remove_style_class_name('shoal-indicator-compact');
+                icon.set_size?.(size, size); icon.opacity = opacity;
+                this._sync_btn_menu(entry.btn); this._apply_icon_fx(icon, entry.btn);
             } catch (_e) { /* ignore */ }
         }
     }
@@ -112,7 +143,7 @@ export class LegacyTray {
         const target = Main.panel[`_${pos}Box`];
         if (!target) return;
         let idx = start_order ?? this.settings.tray_order();
-        for (const btn of this._buttons.values()) {
+        for (const { btn } of this._buttons.values()) {
             const container = btn.container ?? btn;
             const parent = container.get_parent?.();
             if (parent === target) {
@@ -134,11 +165,7 @@ export class LegacyTray {
             try { this.tray_manager.unmanage_screen(); } catch (_e) { /* ignore */ }
             this.tray_manager = null;
         }
-        const btns = Array.from(this._buttons.values());
-        this._buttons.clear();
-        for (const btn of btns) {
-            try { btn.destroy(); } catch (_e) { /* ignore */ }
-        }
+        for (const icon of Array.from(this._buttons.keys())) this._on_icon_removed(icon);
     }
 
     destroy() {

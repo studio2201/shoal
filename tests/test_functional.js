@@ -3,7 +3,8 @@
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import { WATCHER_XML, argb32_to_rgba, parse_sni_service, select_best_pixmap, unpack_variant } from '../core/tray/dbus_specs.js';
+import { FDO_WATCHER_XML, WATCHER_XML, argb32_to_rgba, parse_sni_service,
+    select_best_pixmap, unpack_variant } from '../core/tray/dbus_specs.js';
 import {
     DEFAULT_PANEL_ICON_SIZE, build_icon_inline_style, build_indicator_style_classes,
     compute_effect_params, compute_effective_icon_size, compute_icon_opacity, resolve_panel_box_name,
@@ -65,6 +66,8 @@ function verify_settings_contract(s) {
     assert(s.icon_size() === 48 && compute_effective_icon_size(s.icon_size()) === 48, 'clamp max icon size');
     s.set_icon_size(8);
     assert(s.icon_size() === 16 && compute_effective_icon_size(0) === DEFAULT_PANEL_ICON_SIZE, 'clamp min icon size');
+    s.set_icon_opacity(NaN);
+    assert(s.icon_opacity() === 255, 'NaN opacity defaults to 255');
     s.set_icon_opacity(10);
     assert(s.icon_opacity() === 64 && compute_icon_opacity(999) === 255, 'clamp opacity');
     s.set_icon_saturation(0.75);
@@ -81,7 +84,8 @@ function verify_settings_contract(s) {
 }
 
 function verify_dbus_contract() {
-    assert(WATCHER_XML.includes('StatusNotifierWatcher'), 'dbus xml');
+    assert(WATCHER_XML.includes('org.kde.StatusNotifierWatcher') &&
+        FDO_WATCHER_XML.includes('org.freedesktop.StatusNotifierWatcher'), 'dbus xml');
     const p1 = parse_sni_service('/org/ayatana/NotificationItem/steam', ':1.42');
     const p2 = parse_sni_service('org.kde.StatusNotifierItem-99-1', ':1.99');
     assert(p1.bus_name === ':1.42' && p1.obj_path === '/org/ayatana/NotificationItem/steam' &&
@@ -94,8 +98,8 @@ function verify_dbus_contract() {
     assert(rgba[8] === 0 && rgba[9] === 0 && rgba[10] === 0 && rgba[11] === 0,
         'ARGB32 -> RGBA fast-path (a === 0)');
     const best_px = select_best_pixmap([[16, 16, new Uint8Array(16 * 16 * 4)],
-        [24, 24, new Uint8Array(24 * 24 * 4)]], 22);
-    assert(best_px && best_px.width === 24, 'select_best_pixmap');
+        [24, 24, new Uint8Array(24 * 24 * 4)], [512, 512, new Uint8Array(512 * 512 * 4)]], 512);
+    assert(best_px && best_px.width === 512, 'select_best_pixmap 512');
     const dm_dict = new GLib.Variant('a{sv}',
         { label: new GLib.Variant('s', 'Settings'), enabled: new GLib.Variant('b', true) });
     assert(unpack_variant(dm_dict.unpack().label, '') === 'Settings' &&

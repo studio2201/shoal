@@ -53,7 +53,8 @@ export class ExtensionSettings {
             };
             this[`set_${prop}`] = (v) => {
                 if (!this.ext.settings_schema?.has_key(key)) return;
-                let n = Math.round(Number(v) || 0);
+                const num = Number(v);
+                let n = Math.round(Number.isFinite(num) ? num : def);
                 if (key === 'icon-size' && n > 0 && n < 16) n = 16;
                 const clamped = Math.max(min, Math.min(max, n));
                 this.ext.set_uint(key, clamped);

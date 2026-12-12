@@ -7,7 +7,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { resolve_panel_box_name } from '../../core/ui/icon_style.js';
 import { ExtensionSettings } from '../../core/ui/settings/gsettings.js';
-import { WATCHER_XML, parse_sni_service } from '../../core/tray/dbus_specs.js';
+import { FDO_WATCHER_XML, WATCHER_XML, parse_sni_service } from '../../core/tray/dbus_specs.js';
 import { ItemProxy } from './item_proxy.js';
 import { LegacyTray } from './legacy_tray.js';
 import { ShoalPanelIcon, clear_icon_path_cache } from './panel_icon.js';
@@ -29,60 +29,66 @@ export class TrayWatcher {
         this._owned_names = [];
         this._active_names = new Set();
         this._items = new Map();
-        this._current_style = null;
-        this.dbus_impl = null;
+        this._owner_keys = new Map();
+        this._current_style = null; this._current_theme = null; this._loading_theme = false;
+        this.dbus_impl = null; this.fdo_dbus_impl = null;
 
         this.load_theme();
+        const ctx = St.ThemeContext.get_for_stage(global.stage);
+        this._signals.push([ctx, ctx.connect('changed', () => this.load_theme())]);
         this.legacy_tray = new LegacyTray(this.settings, this.extension);
-        this._export_watcher();
-        this._bind_settings();
-        this.legacy_tray.sync_enabled();
-        this._scan_existing_bus_items();
+        this._export_watcher(); this._bind_settings();
+        this.legacy_tray.sync_enabled(); this._scan_existing_bus_items();
     }
 
     load_theme() {
-        this.unload_theme();
+        if (this._loading_theme) return;
+        this._loading_theme = true;
         try {
+            this.unload_theme();
             const file = Gio.File.new_for_path(`${this.extension.path}/ui/stylesheet.css`);
             const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
-            if (theme) {
-                theme.load_stylesheet(file);
-                this._current_style = file;
-            }
-        } catch (err) {
-            console.error(err);
-        }
+            if (theme) { theme.load_stylesheet(file); this._current_style = file; this._current_theme = theme; }
+        } catch (err) { console.error(err); } finally { this._loading_theme = false; }
     }
 
     unload_theme() {
         if (!this._current_style) return;
-        try {
-            const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
-            if (theme) theme.unload_stylesheet(this._current_style);
-        } catch (_e) { /* ignore */ }
-        this._current_style = null;
+        const theme = this._current_theme ?? St.ThemeContext.get_for_stage(global.stage).get_theme();
+        try { theme?.unload_stylesheet(this._current_style); } catch (_e) { /* ignore */ }
+        this._current_style = null; this._current_theme = null;
+    }
+
+    _emit_watcher(sig, arg = null) {
+        for (const imp of [this.dbus_impl, this.fdo_dbus_impl]) {
+            try { imp?.emit_signal(sig, arg); } catch (_e) { /* ignore */ }
+        }
+    }
+
+    _emit_items_changed() {
+        const val = new GLib.Variant('as', this.RegisteredStatusNotifierItems);
+        for (const imp of [this.dbus_impl, this.fdo_dbus_impl]) {
+            try { imp?.emit_property_changed('RegisteredStatusNotifierItems', val); } catch (_e) { /* ignore */ }
+        }
     }
 
     _export_watcher() {
         try {
             this.dbus_impl = Gio.DBusExportedObject.wrapJSObject(WATCHER_XML, this);
             this.dbus_impl.export(Gio.DBus.session, WATCHER_PATH);
+            this.fdo_dbus_impl = Gio.DBusExportedObject.wrapJSObject(FDO_WATCHER_XML, this);
+            this.fdo_dbus_impl.export(Gio.DBus.session, WATCHER_PATH);
         } catch (_e) {
-            this.dbus_impl = null;
+            for (const imp of [this.dbus_impl, this.fdo_dbus_impl]) { try { imp?.unexport(); } catch (_d) { /* ignore */ } }
+            this.dbus_impl = null; this.fdo_dbus_impl = null; return;
         }
         for (const bus_name of WATCHER_NAMES) {
             const id = Gio.bus_own_name_on_connection(
-                Gio.DBus.session, bus_name,
-                Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT | Gio.BusNameOwnerFlags.REPLACE,
-                () => {
-                    this._active_names.add(bus_name);
-                    try { this.dbus_impl?.emit_signal('StatusNotifierHostRegistered', null); } catch (_e) { /* ignore */ }
-                },
+                Gio.DBus.session, bus_name, Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT | Gio.BusNameOwnerFlags.REPLACE,
+                () => { this._active_names.add(bus_name); this._emit_watcher('StatusNotifierHostRegistered'); },
                 () => {
                     this._active_names.delete(bus_name);
-                    if (this._active_names.size === 0) {
-                        try { this.dbus_impl?.emit_signal('StatusNotifierHostUnregistered', null); } catch (_e) { /* ignore */ }
-                    }
+                    if (this._active_names.size === 0) this._emit_watcher('StatusNotifierHostUnregistered');
                 },
             );
             this._owned_names.push(id);
@@ -95,17 +101,16 @@ export class TrayWatcher {
         const parsed = parse_sni_service(service, sender);
         if (!parsed) {
             invocation.return_dbus_error(
-                'org.freedesktop.DBus.Error.InvalidArgs',
-                'Invalid StatusNotifierItem service or object path',
+                'org.freedesktop.DBus.Error.InvalidArgs', 'Invalid StatusNotifierItem service or object path',
             );
             return;
         }
-        this._register_item(parsed.bus_name, parsed.obj_path);
+        this._register_item(parsed.bus_name, parsed.obj_path, sender || null);
         invocation.return_value(null);
     }
 
     RegisterStatusNotifierHostAsync(_params, invocation) {
-        try { this.dbus_impl?.emit_signal('StatusNotifierHostRegistered', null); } catch (_e) { /* ignore */ }
+        this._emit_watcher('StatusNotifierHostRegistered');
         invocation.return_value(null);
     }
 
@@ -113,10 +118,12 @@ export class TrayWatcher {
     get IsStatusNotifierHostRegistered() { return this._active_names.size > 0; }
     get ProtocolVersion() { return 0; }
 
-    _register_item(bus_name, obj_path) {
+    _register_item(bus_name, obj_path, owner = null) {
         const key = `${bus_name}${obj_path}`;
-        if (this._items.has(key)) {
-            this._items.get(key).proxy._schedule_refresh();
+        const owner_key = owner ? `${owner}${obj_path}` : null;
+        if (this._items.has(key)) { this._items.get(key).proxy._schedule_refresh(); return; }
+        if (owner_key && this._owner_keys.has(owner_key)) {
+            this._items.get(this._owner_keys.get(owner_key))?.proxy?._schedule_refresh();
             return;
         }
         const proxy = new ItemProxy(
@@ -129,32 +136,36 @@ export class TrayWatcher {
         const pos = resolve_panel_box_name(this.settings.tray_pos());
         try {
             Main.panel.addToStatusArea(role, icon, this.settings.tray_order() + this._items.size, pos);
-        } catch (_e) {
-            if (Main.panel?.statusArea) delete Main.panel.statusArea[role];
-            icon.destroy();
-            proxy.destroy();
-            return;
-        }
+        } catch (_e) { icon.destroy(); proxy.destroy(); return; }
         const watch_id = Gio.bus_watch_name_on_connection(
             Gio.DBus.session, bus_name, Gio.BusNameWatcherFlags.NONE,
-            null, () => this._unregister_item(key),
+            (_c, _n, name_owner) => {
+                const entry = this._items.get(key);
+                if (!entry || !name_owner) return;
+                const ok = `${name_owner}${obj_path}`;
+                if (this._owner_keys.has(ok) && this._owner_keys.get(ok) !== key) {
+                    this._unregister_item(this._owner_keys.get(ok));
+                }
+                entry.owner_key = ok; this._owner_keys.set(ok, key);
+            },
+            () => this._unregister_item(key),
         );
-        this._items.set(key, { proxy, icon, watch_id, role });
-        try {
-            this.dbus_impl?.emit_signal('StatusNotifierItemRegistered', new GLib.Variant('(s)', [key]));
-        } catch (_e) { /* ignore */ }
+        this._items.set(key, { proxy, icon, watch_id, role, owner_key });
+        if (owner_key) this._owner_keys.set(owner_key, key);
+        this._emit_watcher('StatusNotifierItemRegistered', new GLib.Variant('(s)', [key]));
+        this._emit_items_changed();
     }
 
     _unregister_item(key) {
         const entry = this._items.get(key);
         if (!entry) return;
         this._items.delete(key);
+        if (entry.owner_key && this._owner_keys.get(entry.owner_key) === key) this._owner_keys.delete(entry.owner_key);
         if (entry.watch_id) try { Gio.bus_unwatch_name(entry.watch_id); } catch (_e) { /* ignore */ }
         try { entry.icon.destroy(); } catch (_e) { /* ignore */ }
         try { entry.proxy.destroy(); } catch (_e) { /* ignore */ }
-        try {
-            this.dbus_impl?.emit_signal('StatusNotifierItemUnregistered', new GLib.Variant('(s)', [key]));
-        } catch (_e) { /* ignore */ }
+        this._emit_watcher('StatusNotifierItemUnregistered', new GLib.Variant('(s)', [key]));
+        this._emit_items_changed();
     }
 
     _scan_existing_bus_items() {
@@ -164,6 +175,7 @@ export class TrayWatcher {
             'ListNames', null, new GLib.VariantType('(as)'),
             Gio.DBusCallFlags.NONE, 2500, this.cancellable,
             (conn, res) => {
+                if (!this.cancellable || this.cancellable.is_cancelled()) return;
                 try {
                     const [names] = conn.call_finish(res).deep_unpack();
                     const limit = Math.min(names.length, MAX_SCAN_NAMES * 4);
@@ -229,27 +241,15 @@ export class TrayWatcher {
     }
 
     destroy() {
-        if (this.cancellable) {
-            this.cancellable.cancel();
-            this.cancellable = null;
-        }
+        if (this.cancellable) { this.cancellable.cancel(); this.cancellable = null; }
         for (const [obj, sig] of this._signals) try { obj.disconnect(sig); } catch (_e) { /* ignore */ }
         this._signals.length = 0;
         for (const key of Array.from(this._items.keys())) this._unregister_item(key);
         for (const id of this._owned_names) try { Gio.bus_unown_name(id); } catch (_e) { /* ignore */ }
-        this._owned_names.length = 0;
-        this._active_names.clear();
-        if (this.dbus_impl) {
-            try { this.dbus_impl.unexport(); } catch (_e) { /* ignore */ }
-            this.dbus_impl = null;
-        }
-        if (this.legacy_tray) {
-            this.legacy_tray.destroy();
-            this.legacy_tray = null;
-        }
-        clear_icon_path_cache();
-        this.unload_theme();
-        this.settings = null;
-        this.ext_settings = null;
+        this._owned_names.length = 0; this._active_names.clear();
+        for (const imp of [this.dbus_impl, this.fdo_dbus_impl]) { try { imp?.unexport(); } catch (_e) { /* ignore */ } }
+        this.dbus_impl = null; this.fdo_dbus_impl = null; this._owner_keys.clear();
+        if (this.legacy_tray) { this.legacy_tray.destroy(); this.legacy_tray = null; }
+        clear_icon_path_cache(); this.unload_theme(); this.settings = null; this.ext_settings = null;
     }
 }

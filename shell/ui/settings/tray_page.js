@@ -87,7 +87,7 @@ function add_actions_group(page, settings) {
 
 function sync_tray_state(settings, widgets) {
     const p_idx = Math.max(0, TRAY_POSITIONS.indexOf(settings.tray_pos()));
-    if (widgets.pos_combo.get_active() !== p_idx) widgets.pos_combo.set_active(p_idx);
+    if (widgets.pos_combo.selected !== p_idx) widgets.pos_combo.selected = p_idx;
     if (widgets.ord_spin.get_value_as_int() !== settings.tray_order()) {
         widgets.ord_spin.set_value(settings.tray_order());
     }
@@ -96,7 +96,7 @@ function sync_tray_state(settings, widgets) {
         widgets.leg_sw.active = settings.legacy_tray_enabled();
     }
     const m_idx = Math.max(0, MIDDLE_CLICK_ACTIONS.indexOf(settings.middle_click_action()));
-    if (widgets.mid_combo.get_active() !== m_idx) widgets.mid_combo.set_active(m_idx);
+    if (widgets.mid_combo.selected !== m_idx) widgets.mid_combo.selected = m_idx;
     if (widgets.scr_sw.active !== settings.scroll_enabled()) widgets.scr_sw.active = settings.scroll_enabled();
     if (widgets.men_sw.active !== settings.show_settings_in_menu()) {
         widgets.men_sw.active = settings.show_settings_in_menu();

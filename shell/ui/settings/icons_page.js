@@ -23,7 +23,12 @@ function add_size_group(page, settings) {
     });
     const [sz_row, sz_spin] = make_spin_row(
         'Icon Size Override (px, 0 = Auto)', 'Set 0 for automatic GNOME panel scaling, or 16–48 px for fixed size',
-        settings.icon_size(), 0, 48, 2, (v) => settings.set_icon_size(v > 0 && v < 16 ? 16 : v),
+        settings.icon_size(), 0, 48, 2, (v) => {
+            const cur = settings.icon_size();
+            const next = v > 0 && v < 16 ? (cur >= 16 ? 0 : 16) : v;
+            if (sz_spin.get_value_as_int() !== next) sz_spin.set_value(next);
+            settings.set_icon_size(next);
+        },
     );
     const [op_row, op_spin] = make_spin_row(
         'Icon Opacity (64–255)', 'Alpha opacity for top-bar indicator icons (255 = fully opaque)',
@@ -68,10 +73,23 @@ function add_color_group(page, settings) {
     });
     const init_rgba = new Gdk.RGBA();
     if (!init_rgba.parse(settings.attention_color_rgba())) init_rgba.parse('rgb(255,0,0)');
-    const color_btn = new Gtk.ColorButton({ rgba: init_rgba, use_alpha: true, valign: Gtk.Align.CENTER });
-    color_btn.connect('color-set', () => settings.set_attention_color_rgba(color_btn.get_rgba().to_string()));
+    const color_btn = new Gtk.ColorDialogButton({
+        dialog: new Gtk.ColorDialog({ with_alpha: true }), rgba: init_rgba, valign: Gtk.Align.CENTER,
+    });
     color_row.add_suffix(color_btn);
     color_row.activatable_widget = color_btn;
+
+    const sync_row = new Adw.ActionRow({
+        title: 'Sync Color Across Suite',
+        subtitle: 'Apply this accent color to all installed Studio 2201 extensions (Coral, Kelp, Reef, Seabed, Shoal)',
+    });
+    const sync_btn = new Gtk.Button({ label: 'Sync Suite Color', valign: Gtk.Align.CENTER, css_classes: ['pill'] });
+    color_btn.connect('notify::rgba', () => {
+        const picked = color_btn.get_rgba();
+        if (picked) settings.set_attention_color_rgba(picked.to_string());
+        sync_btn.set_label('Sync Suite Color');
+    });
+
     const preset_labels = [...BORDER_PRESETS.map(([label]) => label), 'Custom Color'];
     const init_idx = preset_index(settings.attention_color_rgba());
     const [preset_row, preset_combo] = make_combo_row(
@@ -79,18 +97,13 @@ function add_color_group(page, settings) {
         preset_labels, init_idx >= 0 ? init_idx : BORDER_PRESETS.length,
         (idx) => {
             if (idx >= 0 && idx < BORDER_PRESETS.length) {
-                const css_color = BORDER_PRESETS[idx][1];
+                const css_color = BORDER_PRESETS[idx][1], next_rgba = new Gdk.RGBA();
                 settings.set_attention_color_rgba(css_color);
-                const next_rgba = new Gdk.RGBA();
                 if (next_rgba.parse(css_color)) color_btn.set_rgba(next_rgba);
+                sync_btn.set_label('Sync Suite Color');
             }
         },
     );
-    const sync_row = new Adw.ActionRow({
-        title: 'Sync Color Across Suite',
-        subtitle: 'Apply this accent color to all installed Studio 2201 extensions (Coral, Kelp, Reef, Seabed, Shoal)',
-    });
-    const sync_btn = new Gtk.Button({ label: 'Sync Suite Color', valign: Gtk.Align.CENTER, css_classes: ['pill'] });
     sync_btn.connect('clicked', () => {
         const count = sync_color_across_suite(settings.attention_color_rgba());
         sync_btn.set_label(`Synced (${count})`);
@@ -122,7 +135,7 @@ function sync_icons_state(settings, widgets) {
     }
     const next_idx = preset_index(next_color);
     const target_idx = next_idx >= 0 ? next_idx : BORDER_PRESETS.length;
-    if (widgets.preset_combo.get_active() !== target_idx) widgets.preset_combo.set_active(target_idx);
+    if (widgets.preset_combo.selected !== target_idx) widgets.preset_combo.selected = target_idx;
 }
 
 export function build_icons_page(ext_settings, settings, signals) {

@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Embedded D-Bus XML introspection spec, SNI service address parser, and ARGB32-to-RGBA helpers.
 
-export const WATCHER_XML = `
-<node>
-  <interface name="org.kde.StatusNotifierWatcher">
-    <method name="RegisterStatusNotifierItem">
-      <arg type="s" direction="in" name="service"/>
-    </method>
-    <method name="RegisterStatusNotifierHost">
-      <arg type="s" direction="in" name="service"/>
-    </method>
+const watcher_iface = (name) => `<interface name="${name}">
+    <method name="RegisterStatusNotifierItem"><arg type="s" direction="in" name="service"/></method>
+    <method name="RegisterStatusNotifierHost"><arg type="s" direction="in" name="service"/></method>
     <property name="RegisteredStatusNotifierItems" type="as" access="read"/>
     <property name="IsStatusNotifierHostRegistered" type="b" access="read"/>
     <property name="ProtocolVersion" type="i" access="read"/>
-    <signal name="StatusNotifierItemRegistered">
-      <arg type="s" name="service"/>
-    </signal>
-    <signal name="StatusNotifierItemUnregistered">
-      <arg type="s" name="service"/>
-    </signal>
-    <signal name="StatusNotifierHostRegistered"/>
-    <signal name="StatusNotifierHostUnregistered"/>
-  </interface>
-</node>`;
+    <signal name="StatusNotifierItemRegistered"><arg type="s" name="service"/></signal>
+    <signal name="StatusNotifierItemUnregistered"><arg type="s" name="service"/></signal>
+    <signal name="StatusNotifierHostRegistered"/><signal name="StatusNotifierHostUnregistered"/>
+  </interface>`;
+
+export const WATCHER_XML = `<node>${watcher_iface('org.kde.StatusNotifierWatcher')}</node>`;
+export const FDO_WATCHER_XML = `<node>${watcher_iface('org.freedesktop.StatusNotifierWatcher')}</node>`;
 
 export function unpack_variant(val, def = null) {
     let cur = val;
@@ -65,7 +56,7 @@ export function parse_sni_service(service_or_path, sender = '') {
 
 export function select_best_pixmap(pixmaps, target_size = 16) {
     if (!Array.isArray(pixmaps) || pixmaps.length === 0) return null;
-    const goal = Math.max(16, Math.min(64, Math.round(Number(target_size) || 16)));
+    const goal = Math.max(16, Math.min(512, Math.round(Number(target_size) || 16)));
     let best = null;
     let best_dist = Infinity;
     for (const item of pixmaps) {
@@ -73,7 +64,7 @@ export function select_best_pixmap(pixmaps, target_size = 16) {
         const w = Number(item[0]) || 0;
         const h = Number(item[1]) || 0;
         const bytes = item[2];
-        if (w <= 0 || h <= 0 || w > 256 || h > 256 || !bytes) continue;
+        if (w <= 0 || h <= 0 || w > 512 || h > 512 || !bytes) continue;
         const len = bytes.length ?? bytes.byteLength ?? 0;
         if (len < w * h * 4) continue;
         const dist = Math.abs(w - goal) + (w < goal ? 32 : 0);
@@ -86,7 +77,7 @@ export function select_best_pixmap(pixmaps, target_size = 16) {
 }
 
 export function argb32_to_rgba(src_bytes, pixel_count) {
-    const total = Math.max(0, Math.min(65536, Number(pixel_count) || 0)) * 4;
+    const total = Math.max(0, Math.min(262144, Number(pixel_count) || 0)) * 4;
     const out = new Uint8Array(total);
     if (!src_bytes || total === 0) return out;
     const len = Math.min(total, src_bytes.length ?? src_bytes.byteLength ?? 0);
