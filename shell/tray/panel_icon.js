@@ -13,7 +13,7 @@ import {
 import { DBusMenuClient } from './dbus_menu.js';
 import { resolve_proxy_icon } from './icon_resolver.js';
 import {
-    append_prefs_menu_item, close_submenu_descendants, track_open_submenu,
+    append_prefs_menu_item, close_submenu_descendants, disconnect_signal, track_open_submenu,
 } from './menu_builder.js';
 
 const SCROLL_DELTAS = new Map([
@@ -23,25 +23,17 @@ const SCROLL_DELTAS = new Map([
     [Clutter.ScrollDirection.RIGHT, [120, 'horizontal']],
 ]);
 
-function disconnect_signal(obj, sig_id, label) {
-    if (!obj || !sig_id) return;
-    try {
-        obj.disconnect(sig_id);
-    } catch (err) {
-        console.debug(`[shoal] PanelIcon ${label} disconnect failed:`, err);
-    }
-}
-
 export const ShoalPanelIcon = GObject.registerClass(
 class ShoalPanelIcon extends PanelMenu.Button {
     _init(proxy, settings, extension) {
         super._init(0.5, proxy.title || proxy.id || 'Shoal Indicator', false);
-        this._clickGesture?.set_enabled(false);
+        this._clickGesture.set_enabled(false);
         this.proxy = proxy;
         this.settings = settings;
         this.extension = extension;
         this.dbus_menu = this._desat_fx = this._bc_fx = this._last_show_prefs = null;
         this._icon_key = '';
+        this._destroyed = false;
         this._open_submenus = new Map();
         this._tracked_submenus = new WeakSet();
         this._install_submenu_tracker(this.menu);
@@ -72,12 +64,6 @@ class ShoalPanelIcon extends PanelMenu.Button {
         this.sync_from_proxy();
     }
 
-    setMenu(menu) {
-        super.setMenu(menu);
-        this._clickGesture?.set_enabled(false);
-        this._install_submenu_tracker(menu);
-    }
-
     _install_submenu_tracker(menu) {
         if (!menu) return;
         menu._setOpenedSubMenu = (submenu) => {
@@ -100,8 +86,6 @@ class ShoalPanelIcon extends PanelMenu.Button {
         this.visible = status !== 'Passive';
         const is_attn = status === 'NeedsAttention';
 
-        if (this.settings.compact_mode()) this.add_style_class_name('shoal-indicator-compact');
-        else this.remove_style_class_name('shoal-indicator-compact');
         if (is_attn) this.add_style_class_name('shoal-indicator-attention');
         else this.remove_style_class_name('shoal-indicator-attention');
 
@@ -113,6 +97,13 @@ class ShoalPanelIcon extends PanelMenu.Button {
         this._update_icon_gicon(is_attn);
         this.apply_visual_style(is_attn);
         this._sync_dbus_menu();
+    }
+
+    sync_icon_size() {
+        if (!this.proxy || !this.settings) return;
+        const is_attn = (this.proxy.status || 'Active') === 'NeedsAttention';
+        this._update_icon_gicon(is_attn);
+        this.apply_visual_style(is_attn);
     }
 
     _update_icon_gicon(is_attn) {
@@ -144,9 +135,12 @@ class ShoalPanelIcon extends PanelMenu.Button {
 
     apply_visual_style(is_attn = (this.proxy?.status === 'NeedsAttention')) {
         if (!this.settings || !this._icon) return;
+        if (this.settings.compact_mode()) this.add_style_class_name('shoal-indicator-compact');
+        else this.remove_style_class_name('shoal-indicator-compact');
         const raw_sz = this.settings.icon_size();
         this._icon.icon_size = raw_sz > 0 ? compute_effective_icon_size(raw_sz) : -1;
-        this._icon.style = build_icon_inline_style(raw_sz, is_attn, this.settings.attention_color_rgba());
+        const attn_color = is_attn ? this.settings.attention_color_rgba() : '';
+        this._icon.style = build_icon_inline_style(raw_sz, is_attn, attn_color);
         this._icon.opacity = compute_icon_opacity(this.settings.icon_opacity());
         const fx = compute_effect_params(
             this.settings.icon_saturation(), this.settings.icon_brightness(), this.settings.icon_contrast(),
@@ -236,14 +230,16 @@ class ShoalPanelIcon extends PanelMenu.Button {
         return Clutter.EVENT_PROPAGATE;
     }
 
-    destroy() {
-        disconnect_signal(this, this._evt_id, 'event');
-        disconnect_signal(this.menu, this._menu_id, 'menu');
+    _onDestroy() {
+        if (this._destroyed) return;
+        this._destroyed = true;
+        disconnect_signal(this, this._evt_id);
+        disconnect_signal(this.menu, this._menu_id);
         this._evt_id = this._menu_id = 0;
         this._open_submenus.clear();
         this.dbus_menu?.destroy();
         this.dbus_menu = this._desat_fx = this._bc_fx = null;
         this.proxy = this.settings = this.extension = null;
-        super.destroy();
+        super._onDestroy();
     }
 });

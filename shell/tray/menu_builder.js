@@ -8,8 +8,17 @@ import { strip_mnemonic_underscores, unpack_variant } from '../../core/tray/dbus
 const MAX_MENU_ITEMS = 96;
 const MAX_MENU_DEPTH = 3;
 
-function unpack_prop(props, key, def = null) {
-    return unpack_variant(props[key], def);
+export function disconnect_signal(obj, sig_id) {
+    if (!obj || !sig_id) return;
+    try {
+        obj.disconnect(sig_id);
+    } catch (err) {
+        console.debug('[shoal] Signal disconnect failed:', err);
+    }
+}
+
+export function append_loading_menu_item(popup_menu) {
+    popup_menu.addMenuItem(new PopupMenu.PopupMenuItem('Loading…', { reactive: false }));
 }
 
 export function append_prefs_menu_item(popup_menu, extension, add_separator = false) {
@@ -48,12 +57,12 @@ function append_submenu_node(target_menu, info, sub_nodes, count, depth, handler
 }
 
 function append_leaf_node(target_menu, item_id, label, props, count, on_activate) {
-    const icon_name = unpack_prop(props, 'icon-name', '');
+    const icon_name = unpack_variant(props['icon-name'], '');
     if (!label && !icon_name) return count;
 
-    const enabled = unpack_prop(props, 'enabled', true) !== false;
-    const toggle_type = unpack_prop(props, 'toggle-type', '');
-    const toggle_state = unpack_prop(props, 'toggle-state', 0);
+    const enabled = unpack_variant(props.enabled, true) !== false;
+    const toggle_type = unpack_variant(props['toggle-type'], '');
+    const toggle_state = unpack_variant(props['toggle-state'], 0);
 
     const menu_item = new PopupMenu.PopupMenuItem(label);
     menu_item.setSensitive(enabled);
@@ -77,15 +86,15 @@ function append_menu_node(target_menu, node_variant, count, depth, handlers) {
     const item_id = id_v.deep_unpack();
     const props = props_v.unpack();
 
-    if (unpack_prop(props, 'visible', true) === false) return count;
-    if (unpack_prop(props, 'type', 'standard') === 'separator') {
+    if (unpack_variant(props.visible, true) === false) return count;
+    if (unpack_variant(props.type, 'standard') === 'separator') {
         target_menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         return count + 1;
     }
 
-    const label = strip_mnemonic_underscores(unpack_prop(props, 'label', ''));
-    const enabled = unpack_prop(props, 'enabled', true) !== false;
-    const children_display = unpack_prop(props, 'children-display', '');
+    const label = strip_mnemonic_underscores(unpack_variant(props.label, ''));
+    const enabled = unpack_variant(props.enabled, true) !== false;
+    const children_display = unpack_variant(props['children-display'], '');
     const sub_nodes = children_v.unpack();
 
     if ((children_display === 'submenu' || sub_nodes.length > 0) && depth < MAX_MENU_DEPTH) {
@@ -121,7 +130,7 @@ export function close_submenu_descendants(open_submenus, menu, detach_self = fal
 }
 
 export function track_open_submenu(open_submenus, tracked, submenu) {
-    if (tracked.has(submenu) || typeof submenu.connect !== 'function') return;
+    if (tracked.has(submenu)) return;
     tracked.add(submenu);
     const sid = submenu.connect('open-state-changed', (_m, open) => {
         if (!open) close_submenu_descendants(open_submenus, submenu, true);

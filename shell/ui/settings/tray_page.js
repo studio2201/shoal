@@ -112,9 +112,7 @@ export function build_tray_page(ext_settings, settings, signals) {
     const widgets = { ...add_panel_group(page, settings), ...add_actions_group(page, settings) };
     const sync_tray = () => sync_tray_state(settings, widgets);
     for (const k of TRAY_KEYS) {
-        if (ext_settings.settings_schema?.has_key(k)) {
-            signals.push([ext_settings, ext_settings.connect(`changed::${k}`, sync_tray)]);
-        }
+        signals.push([ext_settings, ext_settings.connect(`changed::${k}`, sync_tray)]);
     }
     return page;
 }

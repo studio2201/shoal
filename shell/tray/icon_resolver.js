@@ -6,6 +6,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 import { argb32_to_rgba, select_best_pixmap } from '../../core/tray/dbus_specs.js';
+import { has_pixmaps, resolve_pixmaps } from '../../core/tray/sni_properties.js';
 
 const ICON_EXTS = Object.freeze(['', '.svg', '.png', '.xpm']);
 const ICON_SUBDIRS = Object.freeze([
@@ -16,52 +17,58 @@ const ICON_SUBDIRS = Object.freeze([
 ]);
 const MAX_PATH_CACHE = 128;
 const PATH_CACHE = new Map();
+const PROXY_ICON_REV = new WeakMap();
+let ICON_THEME = null;
+let ICON_THEME_GEN = 0;
 
 export function clear_icon_path_cache() {
     PATH_CACHE.clear();
+    ICON_THEME = null;
+    ICON_THEME_GEN += 1;
 }
 
-function has_themed_icon(name) {
-    try {
-        return Boolean(new St.IconTheme().has_icon?.(name));
-    } catch (err) {
-        console.debug('[shoal] St.IconTheme lookup failed:', err);
-        return true;
-    }
+function has_themed_icon(name, force_rescan = false) {
+    if (!ICON_THEME) ICON_THEME = new St.IconTheme();
+    if (force_rescan) ICON_THEME.rescan_if_needed();
+    if (ICON_THEME.has_icon(name)) return true;
+    if (!force_rescan && ICON_THEME.rescan_if_needed()) return ICON_THEME.has_icon(name);
+    return false;
 }
 
-function find_theme_file(theme_path, icon_name) {
+function find_theme_file(theme_path, icon_name, icon_rev = 0) {
     if (!icon_name) return null;
     if (icon_name.startsWith('/')) {
         return GLib.file_test(icon_name, GLib.FileTest.IS_REGULAR)
             ? Gio.File.new_for_path(icon_name)
             : null;
     }
-    const cache_key = `${theme_path || ''}\0${icon_name}`;
-    const cached = PATH_CACHE.get(cache_key);
-    if (cached) {
-        const cached_path = cached.get_path();
-        if (cached_path && GLib.file_test(cached_path, GLib.FileTest.IS_REGULAR)) return cached;
-        PATH_CACHE.delete(cache_key);
+    if (!theme_path) return null;
+    const cache_key = `${theme_path}\0${icon_name}`;
+    if (PATH_CACHE.has(cache_key)) {
+        const cached = PATH_CACHE.get(cache_key);
+        if (typeof cached === 'number') {
+            if (cached === icon_rev) return null;
+            PATH_CACHE.delete(cache_key);
+        } else {
+            const cached_path = cached?.get_path();
+            if (cached_path && GLib.file_test(cached_path, GLib.FileTest.IS_REGULAR)) return cached;
+            PATH_CACHE.delete(cache_key);
+        }
     }
 
     let found = null;
-    if (theme_path) {
-        outer: for (const sub of ICON_SUBDIRS) {
-            for (const ext of ICON_EXTS) {
-                const parts = sub ? [theme_path, sub, `${icon_name}${ext}`] : [theme_path, `${icon_name}${ext}`];
-                const full = GLib.build_filenamev(parts);
-                if (GLib.file_test(full, GLib.FileTest.IS_REGULAR)) {
-                    found = Gio.File.new_for_path(full);
-                    break outer;
-                }
+    outer: for (const sub of ICON_SUBDIRS) {
+        for (const ext of ICON_EXTS) {
+            const parts = sub ? [theme_path, sub, `${icon_name}${ext}`] : [theme_path, `${icon_name}${ext}`];
+            const full = GLib.build_filenamev(parts);
+            if (GLib.file_test(full, GLib.FileTest.IS_REGULAR)) {
+                found = Gio.File.new_for_path(full);
+                break outer;
             }
         }
     }
-    if (found) {
-        if (PATH_CACHE.size >= MAX_PATH_CACHE) PATH_CACHE.clear();
-        PATH_CACHE.set(cache_key, found);
-    }
+    if (PATH_CACHE.size >= MAX_PATH_CACHE) PATH_CACHE.clear();
+    PATH_CACHE.set(cache_key, found ?? icon_rev);
     return found;
 }
 
@@ -90,15 +97,22 @@ export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
     const wanted = is_attn && proxy.attention_icon_name
         ? proxy.attention_icon_name
         : proxy.icon_name;
-    const pixmaps = is_attn && proxy.attention_icon_pixmap.length > 0
-        ? proxy.attention_icon_pixmap
-        : proxy.icon_pixmap;
+    const icon_rev = proxy._icon_rev ?? 0;
+    const prev_state = PROXY_ICON_REV.get(proxy);
+    const rev_changed = prev_state?.rev !== icon_rev || prev_state?.gen !== ICON_THEME_GEN;
+    if (rev_changed) PROXY_ICON_REV.set(proxy, { rev: icon_rev, gen: ICON_THEME_GEN });
 
     if (wanted) {
-        const theme_file = find_theme_file(proxy.icon_theme_path, wanted);
-        if (theme_file || has_themed_icon(wanted) || pixmaps.length === 0) {
-            const rev = theme_file || wanted.startsWith('/') ? proxy._icon_rev : 0;
-            const key = `named:${proxy.icon_theme_path}:${wanted}:${theme_file ? 1 : 0}:${rev}`;
+        const has_path = Boolean(proxy.icon_theme_path) || wanted.startsWith('/');
+        const dir_rev = has_path ? icon_rev : 0;
+        const base = `named:${ICON_THEME_GEN}:${proxy.icon_theme_path}:${wanted}`;
+        if (prev_key === `${base}:1:${icon_rev}` || prev_key === `${base}:0:${dir_rev}`) {
+            return null;
+        }
+        const theme_file = find_theme_file(proxy.icon_theme_path, wanted, icon_rev);
+        if (theme_file || !has_pixmaps(proxy, is_attn) || has_themed_icon(wanted, rev_changed)) {
+            const rev = theme_file || has_path ? icon_rev : 0;
+            const key = `${base}:${theme_file ? 1 : 0}:${rev}`;
             if (prev_key === key) return null;
             const gicon = theme_file
                 ? new Gio.FileIcon({ file: theme_file })
@@ -107,6 +121,7 @@ export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
         }
     }
 
+    const pixmaps = resolve_pixmaps(proxy, is_attn);
     const best = select_best_pixmap(pixmaps, size * scale);
     if (best) {
         try {

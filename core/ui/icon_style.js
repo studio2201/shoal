@@ -46,17 +46,15 @@ export function compute_effect_params(saturation, brightness, contrast) {
     };
 }
 
-export function build_indicator_style_classes(compact_mode, is_attention = false) {
-    const classes = ['panel-button', 'shoal-indicator'];
-    if (compact_mode) classes.push('shoal-indicator-compact');
-    if (is_attention) classes.push('shoal-indicator-attention');
-    return classes;
-}
-
 export function build_icon_inline_style(icon_size_setting, is_attention = false, attention_color_rgba = '') {
     const parts = [];
     const n = Math.round(Number(icon_size_setting) || 0);
     if (n > 0) parts.push(`icon-size: ${Math.max(16, Math.min(48, n))}px;`);
-    if (is_attention && attention_color_rgba) parts.push(`color: ${format_rgba(parse_rgba(attention_color_rgba))};`);
+    if (is_attention && attention_color_rgba) {
+        const color = attention_color_rgba.startsWith('rgba(')
+            ? attention_color_rgba
+            : format_rgba(parse_rgba(attention_color_rgba));
+        parts.push(`color: ${color};`);
+    }
     return parts.join(' ');
 }

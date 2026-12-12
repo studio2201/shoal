@@ -34,57 +34,84 @@ const ENUM_SPEC = Object.freeze({
 export class ExtensionSettings {
     constructor(ext_settings) {
         this.ext = ext_settings;
+        this._cache = new Map();
+        this._changed_id = this.ext.connect('changed', (_gs, key) => {
+            if (key) this._cache.delete(key);
+            else this._cache.clear();
+        });
+        this._bind_bools();
+        this._bind_uints();
+        this._bind_doubles();
+        this._bind_enums();
+    }
 
+    _bind_bools() {
         for (const key of BOOL_KEYS) {
             const prop = key.replace(/-/g, '_');
-            this[prop] = () => (this.ext.settings_schema?.has_key(key) ? this.ext.get_boolean(key) : true);
+            this[prop] = () => {
+                if (!this._cache.has(key)) this._cache.set(key, this.ext.get_boolean(key));
+                return this._cache.get(key);
+            };
             this[`set_${prop}`] = (v) => {
-                if (this.ext.settings_schema?.has_key(key)) this.ext.set_boolean(key, Boolean(v));
+                const next = Boolean(v);
+                if (this[prop]() !== next) this.ext.set_boolean(key, next);
             };
         }
+    }
 
+    _bind_uints() {
         for (const [key, [min, max, def]] of Object.entries(UINT_BOUNDS)) {
             const prop = key.replace(/-/g, '_');
             this[prop] = () => {
-                if (!this.ext.settings_schema?.has_key(key)) return def;
-                const raw = this.ext.get_uint(key);
-                if (key === 'icon-size' && raw > 0 && raw < 16) return 16;
-                return Math.max(min, Math.min(max, raw));
+                if (!this._cache.has(key)) {
+                    const raw = this.ext.get_uint(key);
+                    const val = key === 'icon-size' && raw > 0 && raw < 16
+                        ? 16
+                        : Math.max(min, Math.min(max, raw));
+                    this._cache.set(key, val);
+                }
+                return this._cache.get(key);
             };
             this[`set_${prop}`] = (v) => {
-                if (!this.ext.settings_schema?.has_key(key)) return;
                 const num = Number(v);
                 let n = Math.round(Number.isFinite(num) ? num : def);
                 if (key === 'icon-size' && n > 0 && n < 16) n = 16;
                 const clamped = Math.max(min, Math.min(max, n));
-                this.ext.set_uint(key, clamped);
+                if (this.ext.get_uint(key) !== clamped) this.ext.set_uint(key, clamped);
             };
         }
+    }
 
+    _bind_doubles() {
         for (const [key, [min, max, def]] of Object.entries(DOUBLE_BOUNDS)) {
             const prop = key.replace(/-/g, '_');
             this[prop] = () => {
-                if (!this.ext.settings_schema?.has_key(key)) return def;
-                const raw = this.ext.get_double(key);
-                return Math.max(min, Math.min(max, Number.isFinite(raw) ? raw : def));
+                if (!this._cache.has(key)) {
+                    const raw = this.ext.get_double(key);
+                    this._cache.set(key, Math.max(min, Math.min(max, Number.isFinite(raw) ? raw : def)));
+                }
+                return this._cache.get(key);
             };
             this[`set_${prop}`] = (v) => {
-                if (!this.ext.settings_schema?.has_key(key)) return;
                 const num = Number(v);
                 const clamped = Math.max(min, Math.min(max, Number.isFinite(num) ? num : def));
-                this.ext.set_double(key, Math.round(clamped * 100) / 100);
+                const rounded = Math.round(clamped * 100) / 100;
+                if (this.ext.get_double(key) !== rounded) this.ext.set_double(key, rounded);
             };
         }
+    }
 
+    _bind_enums() {
         for (const [key, [allowed, def]] of Object.entries(ENUM_SPEC)) {
             const prop = key.replace(/-/g, '_');
             this[prop] = () => {
-                if (!this.ext.settings_schema?.has_key(key)) return def;
-                const raw = this.ext.get_string(key);
-                return allowed.includes(raw) ? raw : def;
+                if (!this._cache.has(key)) {
+                    const raw = this.ext.get_string(key);
+                    this._cache.set(key, allowed.includes(raw) ? raw : def);
+                }
+                return this._cache.get(key);
             };
             this[`set_${prop}`] = (v) => {
-                if (!this.ext.settings_schema?.has_key(key)) return;
                 const valid = allowed.includes(v) ? v : def;
                 if (this.ext.get_string(key) !== valid) this.ext.set_string(key, valid);
             };
@@ -92,14 +119,14 @@ export class ExtensionSettings {
     }
 
     attention_color_rgba() {
-        const raw = this.ext.settings_schema?.has_key('attention-color-rgba')
-            ? this.ext.get_string('attention-color-rgba')
-            : DEFAULT_ATTENTION_COLOR;
-        return format_rgba(parse_rgba(raw || DEFAULT_ATTENTION_COLOR));
+        if (!this._cache.has('attention-color-rgba')) {
+            const raw = this.ext.get_string('attention-color-rgba');
+            this._cache.set('attention-color-rgba', format_rgba(parse_rgba(raw || DEFAULT_ATTENTION_COLOR)));
+        }
+        return this._cache.get('attention-color-rgba');
     }
 
     set_attention_color_rgba(v) {
-        if (!this.ext.settings_schema?.has_key('attention-color-rgba')) return;
         const next = format_rgba(parse_rgba(v || DEFAULT_ATTENTION_COLOR));
         if (this.ext.get_string('attention-color-rgba') !== next) {
             this.ext.set_string('attention-color-rgba', next);
@@ -107,18 +134,31 @@ export class ExtensionSettings {
     }
 
     reset_defaults() {
-        this.set_tray_pos('right');
-        this.set_tray_order(1);
-        this.set_compact_mode(true);
-        this.set_icon_size(0);
-        this.set_icon_opacity(255);
-        this.set_icon_saturation(0.0);
-        this.set_icon_brightness(0.0);
-        this.set_icon_contrast(0.0);
-        this.set_legacy_tray_enabled(true);
-        this.set_middle_click_action('secondary-activate');
-        this.set_scroll_enabled(true);
-        this.set_show_settings_in_menu(true);
-        this.set_attention_color_rgba(DEFAULT_ATTENTION_COLOR);
+        this.ext.delay();
+        try {
+            this.set_tray_pos('right');
+            this.set_tray_order(1);
+            this.set_compact_mode(true);
+            this.set_icon_size(0);
+            this.set_icon_opacity(255);
+            this.set_icon_saturation(0.0);
+            this.set_icon_brightness(0.0);
+            this.set_icon_contrast(0.0);
+            this.set_legacy_tray_enabled(true);
+            this.set_middle_click_action('secondary-activate');
+            this.set_scroll_enabled(true);
+            this.set_show_settings_in_menu(true);
+            this.set_attention_color_rgba(DEFAULT_ATTENTION_COLOR);
+        } finally {
+            this.ext.apply();
+        }
+    }
+
+    destroy() {
+        if (this._changed_id && this.ext) {
+            this.ext.disconnect(this._changed_id);
+            this._changed_id = 0;
+        }
+        this._cache.clear();
     }
 }

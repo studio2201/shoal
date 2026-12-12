@@ -14,7 +14,7 @@ const watcher_iface = (name) => `<interface name="${name}">
 
 export const WATCHER_XML = `<node>${watcher_iface('org.kde.StatusNotifierWatcher')}</node>`;
 export const FDO_WATCHER_XML = `<node>${watcher_iface('org.freedesktop.StatusNotifierWatcher')}</node>`;
-export const SNI_SCAN_PREFIXES = Object.freeze([
+const SNI_SCAN_PREFIXES = Object.freeze([
     'org.kde.StatusNotifierItem-',
     'org.ayatana.StatusNotifierItem-',
     'org.freedesktop.StatusNotifierItem-',
@@ -69,8 +69,7 @@ export function parse_sni_service(service_or_path, sender = '') {
     }
 
     if (!bus_name) return null;
-    const key = `${bus_name}${obj_path}`;
-    return { bus_name, obj_path, key };
+    return { bus_name, obj_path };
 }
 
 export function select_best_pixmap(pixmaps, target_size = 16) {

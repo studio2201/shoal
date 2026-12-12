@@ -5,14 +5,15 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import { unpack_variant } from '../../core/tray/dbus_specs.js';
 import {
-    SNI_IFACES,
-    SNI_SIGNAL_NAMES,
-    apply_sni_properties,
-    create_initial_item_state,
+    SNI_IFACES, SNI_SIGNAL_NAMES, apply_sni_properties, create_initial_item_state,
 } from '../../core/tray/sni_properties.js';
 
+const ICON_PROP_KEYS = Object.freeze([
+    'IconName', 'AttentionIconName', 'IconThemePath', 'IconPixmap', 'AttentionIconPixmap',
+]);
+
 export class ItemProxy {
-    constructor(bus_name, obj_path, on_update, on_invalid = null) {
+    constructor(bus_name, obj_path, on_update, on_invalid = null, auto_connect = true) {
         this.bus_name = bus_name;
         this.obj_path = obj_path;
         this.key = `${bus_name}${obj_path}`;
@@ -26,27 +27,84 @@ export class ItemProxy {
         this._refresh_timer = 0;
         this._has_loaded = false;
         this._icon_rev = 0;
+        this._pending_icon_rev = false;
 
         Object.assign(this, create_initial_item_state());
 
-        this._subscribe_signals();
-        this.refresh_properties();
+        if (auto_connect) {
+            this._subscribe_signals();
+            this.refresh_properties();
+        }
     }
 
     _subscribe_signals() {
         const conn = Gio.DBus.session;
         for (const sig of SNI_SIGNAL_NAMES) {
             const id = conn.signal_subscribe(
-                this.bus_name, null, sig, this.obj_path, null,
-                Gio.DBusSignalFlags.NONE, () => this._schedule_refresh(),
+                this.bus_name, null, sig, this.obj_path, null, Gio.DBusSignalFlags.NONE,
+                (_c, _s, _o, _i, sig_name, params) => this._on_sni_signal(sig_name, params),
             );
             this._sub_ids.push(id);
         }
         const prop_id = conn.signal_subscribe(
             this.bus_name, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
-            this.obj_path, null, Gio.DBusSignalFlags.NONE, () => this._schedule_refresh(),
+            this.obj_path, null, Gio.DBusSignalFlags.NONE,
+            (_c, _s, _o, _i, _sig, params) => this._on_properties_changed(params),
         );
         this._sub_ids.push(prop_id);
+    }
+
+    _on_sni_signal(sig, params) {
+        if (sig === 'NewIcon' || sig === 'NewAttentionIcon') {
+            this._pending_icon_rev = true;
+            this._schedule_refresh();
+            return;
+        }
+        const [val] = params?.n_children?.() >= 1 ? params.deep_unpack() : [];
+        if (sig === 'NewStatus' && typeof val === 'string' && val) {
+            if (val !== this.status) {
+                this.status = val;
+                this.on_update?.(this);
+            }
+            return;
+        }
+        if (sig === 'NewIconThemePath' && typeof val === 'string') {
+            this.icon_theme_path = val;
+            this._icon_rev += 1;
+            this.on_update?.(this);
+            return;
+        }
+        if (sig === 'XAyatanaNewLabel') {
+            if (typeof val === 'string') {
+                this._ayatana_label_supported = true;
+                if (val !== this.label) {
+                    this.label = val;
+                    this.on_update?.(this);
+                }
+                return;
+            }
+            this._fetch_ayatana_label();
+            return;
+        }
+        if (sig === 'NewIconThemePath') this._pending_icon_rev = true;
+        this._schedule_refresh();
+    }
+
+    _on_properties_changed(params) {
+        if (!this.cancellable || this.cancellable.is_cancelled() || !params) return;
+        const [iface_v, changed_v, invalid_v] = params.unpack();
+        if (!SNI_IFACES.includes(iface_v.unpack())) return;
+        const changed = changed_v.unpack();
+        const invalid = invalid_v.deep_unpack();
+        if (Object.keys(changed).length > 0) {
+            if (ICON_PROP_KEYS.some((k) => k in changed)) this._icon_rev += 1;
+            apply_sni_properties(this, changed, this.bus_name, true);
+            this.on_update?.(this);
+        }
+        if (invalid.length > 0) {
+            if (ICON_PROP_KEYS.some((k) => invalid.includes(k))) this._pending_icon_rev = true;
+            this._schedule_refresh();
+        }
     }
 
     _schedule_refresh() {
@@ -70,8 +128,9 @@ export class ItemProxy {
                 if (!this.cancellable || this.cancellable.is_cancelled()) return;
                 try {
                     const [dict] = conn.call_finish(res).unpack();
-                    const props = dict.deep_unpack();
-                    if (!this._has_loaded && Object.keys(props).length === 0 &&
+                    const props = dict.unpack();
+                    const is_init = !this._has_loaded;
+                    if (is_init && Object.keys(props).length === 0 &&
                         iface_idx + 1 < SNI_IFACES.length) {
                         this.refresh_properties(iface_idx + 1);
                         return;
@@ -80,7 +139,7 @@ export class ItemProxy {
                     this._iface_idx = iface_idx;
                     this._has_loaded = true;
                     this._apply_props(props);
-                    if (candidate === 'org.kde.StatusNotifierItem' &&
+                    if (is_init && candidate === 'org.kde.StatusNotifierItem' &&
                         !('XAyatanaLabel' in props) &&
                         this._ayatana_label_supported !== false) {
                         this._fetch_ayatana_label();
@@ -124,9 +183,12 @@ export class ItemProxy {
     }
 
     _apply_props(props) {
-        this._icon_rev += 1;
+        if (this._pending_icon_rev) {
+            this._icon_rev += 1;
+            this._pending_icon_rev = false;
+        }
         apply_sni_properties(this, props, this.bus_name);
-        if (typeof this.on_update === 'function') this.on_update(this);
+        this.on_update?.(this);
     }
 
     call_action(method, params_variant, on_error = null) {
@@ -174,19 +236,17 @@ export class ItemProxy {
             GLib.Source.remove(this._refresh_timer);
             this._refresh_timer = 0;
         }
-        if (this.cancellable) {
-            this.cancellable.cancel();
-            this.cancellable = null;
-        }
+        this.cancellable?.cancel();
+        this.cancellable = null;
         for (const id of this._sub_ids) {
             try {
                 Gio.DBus.session.signal_unsubscribe(id);
-            } catch (_e) {
-                /* signal subscription already removed during bus teardown */
-            }
+            } catch (_e) { /* already removed */ }
         }
         this._sub_ids.length = 0;
-        this.on_update = null;
-        this.on_invalid = null;
+        this.icon_pixmap = [];
+        this.attention_icon_pixmap = [];
+        this._icon_pixmap_v = this._attention_icon_pixmap_v = null;
+        this.on_update = this.on_invalid = null;
     }
 }

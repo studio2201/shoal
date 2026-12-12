@@ -151,9 +151,7 @@ export function build_icons_page(ext_settings, settings, signals) {
     };
     const sync_fx = () => sync_icons_state(settings, widgets);
     for (const k of ICON_KEYS) {
-        if (ext_settings.settings_schema?.has_key(k)) {
-            signals.push([ext_settings, ext_settings.connect(`changed::${k}`, sync_fx)]);
-        }
+        signals.push([ext_settings, ext_settings.connect(`changed::${k}`, sync_fx)]);
     }
     return page;
 }

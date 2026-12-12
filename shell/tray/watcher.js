@@ -27,9 +27,18 @@ export class TrayWatcher {
 
         this.load_theme();
         const ctx = St.ThemeContext.get_for_stage(global.stage);
+        this._scale_factor = ctx.scale_factor || 1;
         this._signals.push([ctx, ctx.connect('changed', () => {
             if (this._loading_theme) return;
-            this.load_theme();
+            const theme = ctx.get_theme();
+            const loaded = this._current_style && theme?.get_custom_stylesheets().some(
+                (f) => f.equal(this._current_style),
+            );
+            if (loaded) this._current_theme = theme;
+            else this.load_theme();
+            clear_icon_path_cache();
+            const next_scale = ctx.scale_factor || 1;
+            if (next_scale !== this._scale_factor) this._scale_factor = next_scale;
             this._refresh_all_icons();
         })]);
         this.legacy_tray = new LegacyTray(this.settings, this.extension);
@@ -127,7 +136,7 @@ export class TrayWatcher {
             },
             () => this._unregister_item(key),
         );
-        this._items.set(key, { proxy, icon, watch_id, role, owner_key });
+        this._items.set(key, { proxy, icon, watch_id, owner_key });
         if (owner_key) this._owner_keys.set(owner_key, key);
         this.bus?.emit_signal('StatusNotifierItemRegistered', new GLib.Variant('(s)', [key]));
         this.bus?.emit_items_changed();
@@ -164,17 +173,15 @@ export class TrayWatcher {
     _bind_settings() {
         const st = this.ext_settings;
         const bind_keys = (keys, fn) => {
-            for (const k of keys) {
-                if (st.settings_schema?.has_key(k)) {
-                    this._signals.push([st, st.connect(`changed::${k}`, fn)]);
-                }
-            }
+            for (const k of keys) this._signals.push([st, st.connect(`changed::${k}`, fn)]);
         };
         bind_keys(['tray-pos', 'tray-order'], () => this._relayout_icons());
+        bind_keys(['icon-size'], () => this._refresh_icon_sizes());
         bind_keys([
-            'compact-mode', 'icon-size', 'icon-opacity', 'icon-saturation',
-            'icon-brightness', 'icon-contrast', 'show-settings-in-menu', 'attention-color-rgba',
-        ], () => this._refresh_all_icons());
+            'compact-mode', 'icon-opacity', 'icon-saturation',
+            'icon-brightness', 'icon-contrast', 'attention-color-rgba',
+        ], () => this._refresh_visual_styles());
+        bind_keys(['show-settings-in-menu'], () => this._refresh_menus());
         bind_keys(['legacy-tray-enabled'], () => this.legacy_tray?.sync_enabled());
     }
 
@@ -184,8 +191,8 @@ export class TrayWatcher {
         let idx = this.settings.tray_order();
         if (target) {
             for (const entry of this._items.values()) {
-                const container = entry.icon.container ?? entry.icon;
-                const parent = container.get_parent?.();
+                const container = entry.icon.container;
+                const parent = container.get_parent();
                 if (parent === target) {
                     const bounded = Math.min(idx, Math.max(0, target.get_n_children() - 1));
                     target.set_child_at_index(container, bounded);
@@ -197,6 +204,21 @@ export class TrayWatcher {
             }
         }
         this.legacy_tray?.relayout_icons(idx);
+    }
+
+    _refresh_icon_sizes() {
+        for (const entry of this._items.values()) entry.icon.sync_icon_size();
+        this.legacy_tray?.refresh_style();
+    }
+
+    _refresh_visual_styles() {
+        for (const entry of this._items.values()) entry.icon.apply_visual_style();
+        this.legacy_tray?.refresh_style();
+    }
+
+    _refresh_menus() {
+        for (const entry of this._items.values()) entry.icon._sync_dbus_menu();
+        this.legacy_tray?.refresh_menus();
     }
 
     _refresh_all_icons() {
@@ -213,18 +235,19 @@ export class TrayWatcher {
             }
         }
         this._signals.length = 0;
-        for (const key of Array.from(this._items.keys())) this._unregister_item(key);
-        this._owner_keys.clear();
         if (this.bus) {
             this.bus.destroy();
             this.bus = null;
         }
+        for (const key of Array.from(this._items.keys())) this._unregister_item(key);
+        this._owner_keys.clear();
         if (this.legacy_tray) {
             this.legacy_tray.destroy();
             this.legacy_tray = null;
         }
         clear_icon_path_cache();
         this.unload_theme();
+        this.settings?.destroy();
         this.settings = null;
         this.ext_settings = null;
     }
