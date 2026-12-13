@@ -26,8 +26,22 @@ Derived from [Ubuntu AppIndicator and KStatusNotifierItem Support](https://githu
 | **Native `com.canonical.dbusmenu`** | **Built-in** | Renders nested submenus, checkmarks, radio items, separators, and menu icons inside native GNOME Shell `PopupMenu` widgets, plus an optional **Shoal Settings & About…** shortcut. |
 | **Real-Time Clutter Shader Effects** | **Configurable** | Harmonize colorful third-party tray icons with your GNOME top bar using GPU-accelerated desaturation (`0–100%`), brightness, contrast, and opacity. |
 | **Slide-Out Inline Tray Drawer & Clock Spacer** | **Configurable** | Collapse secondary icons behind an animated `>` / `<` chevron drawer that slides outward by panel side and mirrors its width next to the GNOME clock to keep the clock centered. |
-| **8 Optional Services &amp; Kelp Tray Integration** | **Opt-In** | Enable zero-subprocess indicators for **Syncthing**, **GNOME OS Updates &amp; Sysexts (`sysupdate1`)**, **Tailscale VPN**, **Podman Containers**, **Systemd Units**, **Caffeine Keep-Awake**, and **OpenClaw System Health &amp; Real-Time Notifications** (with desktop alerts &amp; mark-as-read), or **integrate Kelp** into Shoal's tray &amp; drawer. |
+| **8 Optional Services &amp; Kelp Tray Integration** | **Opt-In** | Enable zero-subprocess indicators for **Syncthing**, **GNOME OS Updates &amp; Sysexts (`sysupdate1`)**, **Tailscale VPN**, **Podman Containers**, **Systemd Units**, **Caffeine Keep-Awake**, and **OpenClaw Comms &amp; Governance** (left-click quick-send popover, middle-click Web UI, right-click control plane, attention-dot alerts), or **integrate Kelp** into Shoal's tray &amp; drawer. |
 | **Mouse-Wheel & Middle-Click Actions** | **Active** | Scroll over tray icons to adjust volume/zoom (`Scroll(delta, orientation)`), left-click to activate (`Activate(x, y)`), and middle-click to trigger `SecondaryActivate(x, y)`. |
+
+### Built-In Service Click Grammar
+
+Every built-in service indicator follows a zero-surprise 3-button convention—left and middle clicks are always safe/non-destructive, while break-glass controls (`Stop`, `Restart`, `Disconnect`, `Reboot Now`) live behind a separator in the right-click menu:
+
+| Indicator | Left-Click | Middle-Click | Right-Click | Attention Dot |
+| :--- | :--- | :--- | :--- | :--- |
+| **OpenClaw** | Quick Comms Popover | Open Web Dashboard | Governance Menu (`Stop`/`Start` separated) | Approvals, errors, pairing, degraded/offline |
+| **Syncthing** | Menu (Synced Folders) | Open Syncthing Web UI | Folders, Rescan, Pause/Resume, separated `Restart`/`Stop` | Sync errors |
+| **Tailscale** | Menu (Peers & IP) | Copy Self Tailscale IP | Peers, Refresh, separated `Disconnect`/`Connect` | `NeedsLogin` |
+| **Caffeine** | Toggle Keep-Awake | Keep Awake (1 Hour) | Toggle & 1-Hour timer | Active / Awake |
+| **GNOME OS Updates** | Menu (Version & Updates) | Check for OS Updates | Features, Acquire/Install, separated `Reboot Now` | Update available / staged |
+| **Podman** | Menu (Containers) | Refresh Containers | Per-container Start/Restart/Stop, separated socket start | — |
+| **Systemd Monitor** | Menu (Watched Units) | Refresh Units | Per-unit Start/Restart/Stop, Refresh | Watched unit inactive / failed |
 
 ---
 

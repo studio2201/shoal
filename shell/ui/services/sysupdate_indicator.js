@@ -36,6 +36,7 @@ export class SysupdateIndicator {
             is_enabled: (s) => s.show_sysupdate_indicator(),
             on_init: () => this._poll(this._btn.cancel),
             on_teardown: () => this._reset_job_state(),
+            on_middle_click: () => (!this._busy ? this._poll(this._btn.cancel, true) : null),
             on_menu_open: (menu) => this._rebuild_menu(menu),
         }, extras);
     }
@@ -216,6 +217,7 @@ export class SysupdateIndicator {
         const upd = add_menu_item(menu, upd_lbl, () => this._update_os_now());
         upd.setSensitive(!this._busy);
         if (this._active_job_path) add_menu_item(menu, 'Cancel Update', () => this._cancel_active_job());
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         add_menu_item(menu, this._staged ? 'Reboot Now (Update Staged)' : 'Reboot Now', () => this._reboot_now());
         append_shoal_menu_items(menu, this._extension, this._settings, 'sysupdate', true);
     }

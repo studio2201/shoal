@@ -44,6 +44,7 @@ export class TailscaleIndicator extends WrappedIndicator {
             is_enabled: (s) => s.show_tailscale_indicator(),
             on_init: () => this._poll(this._btn.cancel),
             on_teardown: () => (this._status = parse_tailscale_status(null)),
+            on_middle_click: () => copy_clipboard(this._status.self_ip),
             on_menu_open: (menu) => this._rebuild_menu(menu),
         }, extras);
     }
@@ -82,10 +83,11 @@ export class TailscaleIndicator extends WrappedIndicator {
             add_menu_item(peers_sub.menu, lbl, () => copy_clipboard(p.ip || p.dns_name));
         }
         menu.addMenuItem(peers_sub);
+        add_menu_item(menu, 'Refresh Status', () => this._poll(this._btn.cancel));
         if (st.state !== 'offline') {
+            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
             add_menu_item(menu, st.connected ? 'Disconnect' : 'Connect', () => this._toggle_running(!st.connected));
         }
-        add_menu_item(menu, 'Refresh Status', () => this._poll(this._btn.cancel));
         append_shoal_menu_items(menu, this._extension, this._settings, 'tailscale', true);
     }
 }
