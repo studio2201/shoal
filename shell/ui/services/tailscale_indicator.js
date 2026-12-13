@@ -101,7 +101,8 @@ export class OpenClawIndicator extends WrappedIndicator {
             default_summary: stc.summarize_openclaw_state(false, null, null),
             is_enabled: (s) => s.show_openclaw_indicator(),
             on_init: () => this._start(), on_teardown: () => this._stop(),
-            on_primary_click: () => this._toggle_popover(), on_menu_open: (menu) => this._rebuild_menu(menu),
+            on_primary_click: () => this._toggle_popover(),
+            on_middle_click: () => this._open_dashboard(), on_menu_open: (menu) => this._rebuild_menu(menu),
         }, extras);
     }
     _start() {
