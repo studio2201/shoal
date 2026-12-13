@@ -13,12 +13,10 @@ import {
 } from '../../core/ui/icon_style.js';
 
 const ICON_EXTS = Object.freeze(['', '.svg', '.png', '.xpm']);
-const ICON_SUBDIRS = Object.freeze([
-    '', 'hicolor/scalable/apps', 'hicolor/symbolic/apps', 'hicolor/scalable/status',
-    'hicolor/symbolic/status', 'hicolor/48x48/apps', 'hicolor/32x32/apps',
-    'hicolor/24x24/apps', 'hicolor/16x16/apps', 'hicolor/48x48/status',
-    'hicolor/32x32/status', 'hicolor/24x24/status', 'hicolor/16x16/status',
-]);
+const ICON_SUBDIRS = Object.freeze(['', 'hicolor/scalable/apps', 'hicolor/symbolic/apps',
+    'hicolor/scalable/status', 'hicolor/symbolic/status', 'hicolor/48x48/apps', 'hicolor/32x32/apps',
+    'hicolor/24x24/apps', 'hicolor/16x16/apps', 'hicolor/48x48/status', 'hicolor/32x32/status',
+    'hicolor/24x24/status', 'hicolor/16x16/status']);
 const MAX_PATH_CACHE = 128;
 const PATH_CACHE = new Map();
 const PROXY_ICON_REV = new WeakMap();
@@ -42,9 +40,7 @@ function has_themed_icon(name, force_rescan = false) {
 function find_theme_file(theme_path, icon_name, icon_rev = 0) {
     if (!icon_name) return null;
     if (icon_name.startsWith('/')) {
-        return GLib.file_test(icon_name, GLib.FileTest.IS_REGULAR)
-            ? Gio.File.new_for_path(icon_name)
-            : null;
+        return GLib.file_test(icon_name, GLib.FileTest.IS_REGULAR) ? Gio.File.new_for_path(icon_name) : null;
     }
     if (!theme_path) return null;
     const cache_key = `${theme_path}\0${icon_name}`;
@@ -80,27 +76,18 @@ function hash_pixmap_bytes(b) {
     let hash = 2166136261;
     const blen = b.length ?? b.byteLength ?? 0;
     const step = Math.max(1, blen >> 8);
-    for (let i = 0; i < blen; i += step) {
-        hash = Math.imul(hash ^ b[i], 16777619) >>> 0;
-    }
+    for (let i = 0; i < blen; i += step) hash = Math.imul(hash ^ b[i], 16777619) >>> 0;
     return hash;
 }
-
 function build_pixmap_content(best) {
     const rgba = argb32_to_rgba(best.bytes, best.width * best.height);
     const content = St.ImageContent.new_with_preferred_size(best.width, best.height);
-    const gbytes = GLib.Bytes.new(rgba);
     const cogl_ctx = global.stage.context.get_backend().get_cogl_context();
-    content.set_bytes(
-        cogl_ctx, gbytes, Cogl.PixelFormat.RGBA_8888_PRE, best.width, best.height, best.width * 4,
-    );
+    content.set_bytes(cogl_ctx, GLib.Bytes.new(rgba), Cogl.PixelFormat.RGBA_8888_PRE, best.width, best.height, best.width * 4);
     return content;
 }
-
 export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
-    const wanted = is_attn && proxy.attention_icon_name
-        ? proxy.attention_icon_name
-        : proxy.icon_name;
+    const wanted = is_attn && proxy.attention_icon_name ? proxy.attention_icon_name : proxy.icon_name;
     const icon_rev = proxy._icon_rev ?? 0;
     const prev_state = PROXY_ICON_REV.get(proxy);
     const rev_changed = prev_state?.rev !== icon_rev || prev_state?.gen !== ICON_THEME_GEN;
@@ -118,13 +105,10 @@ export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
             const rev = theme_file || has_path ? icon_rev : 0;
             const key = `${base}:${theme_file ? 1 : 0}:${rev}`;
             if (prev_key === key) return null;
-            const gicon = theme_file
-                ? new Gio.FileIcon({ file: theme_file })
-                : new Gio.ThemedIcon({ name: wanted });
+            const gicon = theme_file ? new Gio.FileIcon({ file: theme_file }) : new Gio.ThemedIcon({ name: wanted });
             return { key, gicon };
         }
     }
-
     const pixmaps = resolve_pixmaps(proxy, is_attn);
     const best = select_best_pixmap(pixmaps, size * scale);
     if (best) {
@@ -141,7 +125,6 @@ export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
     if (prev_key === 'fallback') return null;
     return { key: 'fallback', icon_name: 'application-x-executable-symbolic' };
 }
-
 export function sync_icon_effect(actor, current_fx, name, active, make_fx, apply_fx) {
     if (active) {
         const fx = current_fx || make_fx();
@@ -154,23 +137,13 @@ export function sync_icon_effect(actor, current_fx, name, active, make_fx, apply
 }
 
 export function apply_icon_effects(actor, fx_state, settings) {
-    const fx = compute_effect_params(
-        settings.icon_saturation(), settings.icon_brightness(), settings.icon_contrast(),
-    );
-    fx_state.desat = sync_icon_effect(
-        actor, fx_state.desat, 'shoal-desaturate', fx.has_desaturate,
-        () => new Clutter.DesaturateEffect({ factor: fx.desaturate }), (e) => e.set_factor(fx.desaturate),
-    );
-    fx_state.bc = sync_icon_effect(
-        actor, fx_state.bc, 'shoal-bc', fx.has_brightness_contrast,
+    const fx = compute_effect_params(settings.icon_saturation(), settings.icon_brightness(), settings.icon_contrast());
+    fx_state.desat = sync_icon_effect(actor, fx_state.desat, 'shoal-desaturate', fx.has_desaturate,
+        () => new Clutter.DesaturateEffect({ factor: fx.desaturate }), (e) => e.set_factor(fx.desaturate));
+    fx_state.bc = sync_icon_effect(actor, fx_state.bc, 'shoal-bc', fx.has_brightness_contrast,
         () => new Clutter.BrightnessContrastEffect(),
-        (e) => {
-            e.set_brightness(fx.brightness);
-            e.set_contrast(fx.contrast);
-        },
-    );
+        (e) => [e.set_brightness(fx.brightness), e.set_contrast(fx.contrast)]);
 }
-
 export function create_indicator_stack(fallback_icon_name = 'application-x-executable-symbolic', gicon = null) {
     const box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
     const stack = new St.Widget({ layout_manager: new Clutter.BinLayout() });
@@ -187,7 +160,6 @@ export function create_indicator_stack(fallback_icon_name = 'application-x-execu
     box.add_child(stack);
     return { box, icon, attn_dot };
 }
-
 export function apply_indicator_visuals(btn, icon, attn_dot, fx_state, settings, is_attn) {
     if (!btn || !icon || !settings) return;
     if (settings.compact_mode()) btn.add_style_class_name('shoal-indicator-compact');
@@ -204,45 +176,76 @@ export function apply_indicator_visuals(btn, icon, attn_dot, fx_state, settings,
     attn_dot.style = show_badge ? `background-color: ${attn_color};` : '';
     apply_icon_effects(icon, fx_state, settings);
 }
-
-export function animate_drawer_visibility(actor, should_show, expand_right, animate = false) {
+export function set_drawer_actor_visible(actor, should_show) {
     if (!actor || actor._destroyed) return;
     const bin = actor.container ?? actor;
     bin.remove_all_transitions();
     actor.remove_all_transitions();
-    if (!animate || !bin.mapped) {
-        Object.assign(bin, { clip_to_allocation: false, width: -1 });
-        Object.assign(actor, { visible: should_show, opacity: 255, translation_x: 0 });
-        return;
-    }
-    const resting = bin.width < 0 && !bin.clip_to_allocation && actor.opacity === 255 && actor.translation_x === 0;
-    if (should_show === Boolean(actor.visible) && resting) return;
-    if (should_show) {
-        const cur_w = actor.visible && bin.width >= 0 ? bin.width : 0;
-        bin.width = -1;
+    Object.assign(bin, { clip_to_allocation: false, width: -1 });
+    Object.assign(actor, { visible: Boolean(should_show), opacity: 255, translation_x: 0 });
+}
+function collect_drawer_entries(items) {
+    const entries = [];
+    for (const [actor, show] of items || []) {
+        if (!actor || actor._destroyed) continue;
+        const bin = actor.container ?? actor;
+        const resting = bin.width < 0 && !bin.clip_to_allocation && actor.opacity === 255 && actor.translation_x === 0;
+        if (resting && Boolean(actor.visible) === Boolean(show)) continue;
+        const cur_w = bin.width >= 0 ? bin.width : (actor.visible ? null : 0);
+        bin.remove_all_transitions();
+        actor.remove_all_transitions();
+        Object.assign(bin, { width: -1 });
         actor.visible = true;
-        const nat_w = Math.max(16, Math.ceil(actor.get_preferred_width(-1)[1]));
-        Object.assign(bin, { clip_to_allocation: true, width: cur_w });
-        if (cur_w === 0) Object.assign(actor, { opacity: 0, translation_x: expand_right ? -nat_w : nat_w });
-        bin.ease({ width: nat_w, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => !actor._destroyed && Object.assign(bin, { clip_to_allocation: false, width: -1 }) });
-        actor.ease({ opacity: 255, translation_x: 0, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
-        return;
+        const nat_w = Math.max(16, Math.round(bin.get_preferred_width(-1)[1]));
+        const [start_w, end_w] = [cur_w ?? nat_w, show ? nat_w : 0];
+        if (start_w === end_w) set_drawer_actor_visible(actor, show);
+        else {
+            Object.assign(bin, { clip_to_allocation: true, width: start_w });
+            actor.visible = start_w >= 8;
+            entries.push({ actor, bin, start_w, end_w, nat_w, show });
+        }
     }
-    if (!actor.visible) {
-        Object.assign(bin, { clip_to_allocation: false, width: -1 });
-        Object.assign(actor, { opacity: 255, translation_x: 0 });
-        return;
+    return entries;
+}
+export function run_drawer_timeline(host_actor, items, expand_right, expanding, on_frame, on_done) {
+    if (!host_actor?.mapped) {
+        for (const [actor, show] of items || []) set_drawer_actor_visible(actor, show);
+        on_done?.();
+        return null;
     }
-    const cur_w = bin.width >= 0 ? bin.width : null;
-    bin.width = -1;
-    const nat_w = Math.max(16, Math.ceil(actor.get_preferred_width(-1)[1]));
-    Object.assign(bin, { clip_to_allocation: true, width: cur_w ?? nat_w });
-    bin.ease({ width: 0, duration: 140, mode: Clutter.AnimationMode.EASE_IN_QUAD });
-    actor.ease({ opacity: 0, translation_x: expand_right ? -nat_w : nat_w, duration: 140,
-        mode: Clutter.AnimationMode.EASE_IN_QUAD, onComplete: () => {
-            if (actor._destroyed) return;
-            Object.assign(actor, { visible: false, opacity: 255, translation_x: 0 });
-            Object.assign(bin, { clip_to_allocation: false, width: -1 });
-        } });
+    const entries = collect_drawer_entries(items);
+    if (entries.length === 0) return (on_done?.(), null);
+    const tl = new Clutter.Timeline({
+        actor: host_actor, duration: expanding ? 180 : 150,
+        progress_mode: expanding ? Clutter.AnimationMode.EASE_OUT_CUBIC : Clutter.AnimationMode.EASE_IN_OUT_CUBIC,
+    });
+    let [stopped, fid, did] = [false, 0, 0];
+    const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        if (fid) tl.disconnect(fid);
+        if (did) tl.disconnect(did);
+        fid = did = 0;
+        tl.stop();
+    };
+    fid = tl.connect('new-frame', () => {
+        const p = tl.get_progress();
+        for (const e of entries) {
+            if (e.actor._destroyed) continue;
+            const w = Math.round(e.start_w + (e.end_w - e.start_w) * p);
+            e.bin.width = w;
+            Object.assign(e.actor, { visible: w >= 8, opacity: Math.round(255 * Math.min(1, w / e.nat_w)),
+                translation_x: (expand_right ? -1 : 1) * (e.nat_w - w) });
+        }
+        on_frame?.();
+    });
+    did = tl.connect('completed', () => {
+        if (stopped) return;
+        stop();
+        for (const e of entries) set_drawer_actor_visible(e.actor, e.show);
+        on_done?.();
+    });
+    on_frame?.();
+    tl.start();
+    return { stop };
 }

@@ -8,8 +8,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { build_http_request, decode_chunks_utf8, decode_http_response } from '../../../core/tray/service_parsers.js';
-import { compute_icon_visibility, drawer_expands_right, resolve_panel_box_name } from '../../../core/ui/icon_style.js';
-import { animate_drawer_visibility, apply_indicator_visuals, create_indicator_stack } from '../../tray/icon_resolver.js';
+import { compute_icon_visibility, resolve_panel_box_name } from '../../../core/ui/icon_style.js';
+import { apply_indicator_visuals, create_indicator_stack, set_drawer_actor_visible } from '../../tray/icon_resolver.js';
 import { disconnect_signal } from '../../tray/menu_builder.js';
 const MAX_UNIX_BYTES = 1048576;
 
@@ -94,12 +94,9 @@ export function dbus_call_async(bus_type, dest, path, iface, method, params, can
 
 export function systemd_unit_action_async(is_system, unit, verb, cancel, cb) {
     const bus = is_system ? Gio.BusType.SYSTEM : Gio.BusType.SESSION;
-    return dbus_call_async(
-        bus, 'org.freedesktop.systemd1', '/org/freedesktop/systemd1', 'org.freedesktop.systemd1.Manager',
-        verb, new GLib.Variant('(ss)', [unit, 'replace']), cancel, cb,
-    );
+    return dbus_call_async(bus, 'org.freedesktop.systemd1', '/org/freedesktop/systemd1',
+        'org.freedesktop.systemd1.Manager', verb, new GLib.Variant('(ss)', [unit, 'replace']), cancel, cb);
 }
-
 export class ServiceButton {
     constructor(settings, extension, opts, extras = {}) {
         this._settings = settings;
@@ -114,8 +111,7 @@ export class ServiceButton {
         this._summary = opts.default_summary;
         this._summary_sig = '';
         this._destroyed = false;
-    }
-    get active() { return Boolean(this._button && !this._destroyed); }
+    }    get active() { return Boolean(this._button && !this._destroyed); }
     get container() { return this._button?.container ?? null; }
     get button_actor() { return this._button; }
     get icon_actor() { return this._icon; }
@@ -152,6 +148,7 @@ export class ServiceButton {
             return;
         }
         this._button = btn;
+        btn.should_be_visible = () => this.should_be_visible();
         this._cancel = new Gio.Cancellable();
         this._evt_id = btn.connect('event', (_a, ev) => this._on_button_event(ev));
         this._menu_id = btn.menu.connect('open-state-changed', (_m, open) => {
@@ -201,15 +198,17 @@ export class ServiceButton {
         }
         return Clutter.EVENT_PROPAGATE;
     }
-    sync_visibility(animate = false) {
-        if (!this._button || !this._settings || this._destroyed) return;
+    should_be_visible() {
+        if (this._destroyed || !this._button || !this._settings) return false;
         const st = this._summary.needs_attention ? 'NeedsAttention' : 'Active';
-        const next = compute_icon_visibility(
-            st, this._opts.drawer_key, this._settings.hidden_apps(), Boolean(this._drawer?.expanded),
-        );
-        const prev = Boolean(this._button._shoal_target_vis);
-        this._button._shoal_target_vis = next;
-        animate_drawer_visibility(this._button, next, drawer_expands_right(this._settings.tray_pos()), animate);
+        return compute_icon_visibility(st, this._opts.drawer_key,
+            this._settings.hidden_apps(), Boolean(this._drawer?.expanded));
+    }
+    sync_visibility() {
+        if (!this._button || !this._settings || this._destroyed) return;
+        const next = this.should_be_visible();
+        const prev = Boolean(this._button.visible);
+        set_drawer_actor_visible(this._button, next);
         if (!next) this._tooltip?.hide(this._button);
         if (prev !== next) this._on_state_changed?.();
     }

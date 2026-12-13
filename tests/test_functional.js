@@ -140,12 +140,11 @@ function verify_tooltip_and_services() {
     const hidden = ['discord', 'Nextcloud'];
     const items = [{ id: 'steam', status: 'NeedsAttention' }, { id: 'Discord', status: 'Active' },
         { id: 'nextcloud', status: 'NeedsAttention' }];
-    const [ds, dr, dl] = [icon_style.compute_drawer_state(items, hidden, false, true, false),
-        icon_style.compute_drawer_state(items, hidden, true, true, true),
-        icon_style.compute_drawer_state(items, hidden, true, true, false)];
-    assert(ds.visible && ds.hidden_count === 2 && ds.show_badge &&
-        ds.icon_name === 'view-more-symbolic' && dr.icon_name === 'go-previous-symbolic' &&
-        dl.icon_name === 'go-next-symbolic' && icon_style.compute_center_spacer_width(80, 1920, 200, 120) === 80 &&
+    const cds = (ex, er) => icon_style.compute_drawer_state(items, hidden, ex, true, er);
+    const [ds, dcr, dr, dl] = [cds(false, false), cds(false, true), cds(true, true), cds(true, false)];
+    assert(ds.visible && ds.hidden_count === 2 && ds.show_badge && ds.icon_name === 'pan-start-symbolic' &&
+        dcr.icon_name === 'pan-end-symbolic' && dr.icon_name === 'pan-start-symbolic' &&
+        dl.icon_name === 'pan-end-symbolic' && icon_style.compute_center_spacer_width(80, 1920, 200, 120) === 80 &&
         icon_style.compute_center_spacer_width(900, 1000, 200, 300) === 92, 'drawer & center spacer');
     const cfg = stc.parse_syncthing_config('<configuration><folder id="def" label="Sync" path="~/Sync"/>' +
         '<gui enabled="true" tls="true"><address>0.0.0.0:8384</address><apikey>key-123</apikey></gui></configuration>');

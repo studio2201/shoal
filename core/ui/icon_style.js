@@ -165,7 +165,8 @@ export function compute_drawer_state(items, hidden_apps, expanded, show_badge = 
     }
     const visible = hidden_count > 0;
     const is_expanded = Boolean(expanded) && visible;
-    const expanded_icon = expand_right ? 'go-previous-symbolic' : 'go-next-symbolic';
+    const collapsed_icon = expand_right ? 'pan-end-symbolic' : 'pan-start-symbolic';
+    const expanded_icon = expand_right ? 'pan-start-symbolic' : 'pan-end-symbolic';
     return {
         visible,
         expanded: is_expanded,
@@ -173,6 +174,6 @@ export function compute_drawer_state(items, hidden_apps, expanded, show_badge = 
         has_attention,
         expand_right: Boolean(expand_right),
         show_badge: Boolean(show_badge) && visible && !is_expanded && has_attention,
-        icon_name: is_expanded ? expanded_icon : 'view-more-symbolic',
+        icon_name: is_expanded ? expanded_icon : collapsed_icon,
     };
 }

@@ -54,10 +54,10 @@ export class TrayWatcher {
         })]);
         this.tooltip = new TrayTooltip(this.settings);
         this.drawer = new TrayDrawer(this.settings, () => this._sync_drawer_icons(false, true),
-            () => this._drawer_items(), this.tooltip, this.extension.path);
+            () => this._drawer_items(), this.tooltip);
         const on_srv = () => {
             this.drawer?.sync();
-            this.drawer?.queue_spacer_sync(() => this._drawer_actors());
+            this.drawer?.queue_spacer_sync();
         };
         const opts = { tooltip: this.tooltip, drawer: this.drawer, on_state_changed: on_srv };
         this._services = SERVICE_SPECS.map(([key, Cls]) => ({ key, indicator: new Cls(this.settings, this.extension, opts) }));
@@ -103,29 +103,33 @@ export class TrayWatcher {
         for (const s of this._services) if (s.indicator.active) items.push(s.indicator.get_drawer_item());
         return items;
     }
-    _drawer_actors() {
-        const out = Array.from(this._items.values(), (e) => e.icon);
-        for (const s of this._services) if (s.indicator.active) out.push(s.indicator.button_actor);
-        for (const l of this.legacy_tray?._buttons?.values() ?? []) out.push(l.btn);
-        return out;
-    }
     _on_item_updated(key) {
         const entry = this._items.get(key);
         if (!entry) return;
         entry.icon.sync_from_proxy();
         this.drawer?.sync();
-        this.drawer?.queue_spacer_sync(() => this._drawer_actors());
+        this.drawer?.queue_spacer_sync();
     }
     _sync_drawer_icons(refresh_menus = false, animate = false) {
+        if (animate) {
+            this.tooltip?.hide();
+            const pairs = Array.from(this._items.values(), (e) => [e.icon, e.icon.should_be_visible()]);
+            for (const { indicator: ind } of this._services) {
+                if (ind.active && ind.button_actor) pairs.push([ind.button_actor, ind.button_actor.should_be_visible()]);
+            }
+            this.drawer?.sync();
+            this.drawer?.animate_items(pairs, drawer_expands_right(this.settings.tray_pos()));
+            return;
+        }
         for (const entry of this._items.values()) {
-            entry.icon.sync_visibility(animate);
+            entry.icon.sync_visibility();
             if (refresh_menus) entry.icon._sync_dbus_menu();
         }
-        for (const s of this._services) s.indicator.sync_visibility(animate);
+        for (const s of this._services) s.indicator.sync_visibility();
         if (refresh_menus) this._relayout_icons();
         else {
             this.drawer?.sync();
-            this.drawer?.sync_center_spacer(this._drawer_actors(), animate);
+            this.drawer?.sync_center_spacer();
         }
     }
     _register_item(bus_name, obj_path, owner = null) {
@@ -186,7 +190,7 @@ export class TrayWatcher {
         entry.icon.destroy();
         entry.proxy.destroy();
         this.drawer?.sync();
-        this.drawer?.queue_spacer_sync(() => this._drawer_actors());
+        this.drawer?.queue_spacer_sync();
         this.bus?.emit_signal('StatusNotifierItemUnregistered', new GLib.Variant('(s)', [key]));
         this.bus?.emit_items_changed();
     }
@@ -196,7 +200,7 @@ export class TrayWatcher {
         if (legacy_fn) this.legacy_tray?.[legacy_fn]();
         if (sync_drawer) {
             this.drawer?.sync();
-            this.drawer?.queue_spacer_sync(() => this._drawer_actors());
+            this.drawer?.queue_spacer_sync();
         }
     }
     _bind_settings() {
@@ -225,12 +229,11 @@ export class TrayWatcher {
         const start = this.drawer ? this.drawer.relayout_start_idx(pos_key, ord) : ord;
         const items = [...this._items.values(), ...this._services.map((s) => s.indicator).filter((i) => i.active)];
         this.drawer?.sync();
-        this.drawer?.sync_center_spacer(this._drawer_actors(), false);
-        const idx = relayout_tray_containers(
-            target, start, drawer_expands_right(pos_key), this.drawer, items, this.settings.hidden_apps(),
-        );
+        this.drawer?.sync_center_spacer();
+        const idx = relayout_tray_containers(target, start, drawer_expands_right(pos_key),
+            this.drawer, items, this.settings.hidden_apps());
         this.legacy_tray?.relayout_icons(idx);
-        this.drawer?.queue_spacer_sync(() => this._drawer_actors());
+        this.drawer?.queue_spacer_sync();
     }
     _refresh_all_icons() { this._each_icon('sync_from_proxy', 'refresh_style', true); }
     destroy() {

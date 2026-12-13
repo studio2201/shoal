@@ -8,11 +8,11 @@ import St from 'gi://St';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import { is_valid_dbus_menu_path } from '../../core/tray/dbus_specs.js';
 import {
-    compute_effective_icon_size, compute_icon_visibility, drawer_expands_right, normalize_drawer_key,
+    compute_effective_icon_size, compute_icon_visibility, normalize_drawer_key,
 } from '../../core/ui/icon_style.js';
 import { DBusMenuClient } from './dbus_menu.js';
 import {
-    animate_drawer_visibility, apply_indicator_visuals, resolve_proxy_icon,
+    apply_indicator_visuals, resolve_proxy_icon, set_drawer_actor_visible,
 } from './icon_resolver.js';
 import {
     append_shoal_menu_items, close_all_submenus, close_submenu_descendants,
@@ -108,11 +108,10 @@ class ShoalPanelIcon extends PanelMenu.Button {
         ));
     }
 
-    sync_visibility(animate = false) {
+    sync_visibility() {
         if (!this.proxy || !this.settings) return;
         const next = this.should_be_visible();
-        this._shoal_target_vis = next;
-        animate_drawer_visibility(this, next, drawer_expands_right(this.settings.tray_pos()), animate);
+        set_drawer_actor_visible(this, next);
         if (!next) this.tooltip?.hide(this);
     }
 

@@ -155,7 +155,7 @@ function verify_boundaries_and_invariants() {
         'Derived from Ubuntu AppIndicator Support', 'org.kde.StatusNotifierWatcher',
         'org.freedesktop.StatusNotifierWatcher', '[shoal] sni-refresh', '[shoal] dbusmenu-reload',
         '"51"', '"settings-schema": "org.gnome.shell.extensions.shoal"',
-        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.10.0', '"name": "Studio 2201: Shoal (System Tray)"',
+        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.10.1', '"name": "Studio 2201: Shoal (System Tray)"',
         'Sync Color Across Suite', 'sync_color_across_suite', 'BORDER_PRESETS',
         'this.unload_theme()', 'load_stylesheet(file)', 'Support &amp; Community',
         'NewMenu', 'NewIconThemePath', 'MAX_PATH_CACHE = 128', 'clear_icon_path_cache()',
@@ -213,10 +213,11 @@ function verify_tray_source_invariants() {
         res.indexOf('!has_pixmaps(proxy, is_attn)') < res.indexOf('has_themed_icon(wanted'), 'res order');
     has(tip, ['reactive: false', 'visible: false', '350', '[shoal] tooltip-dwell', 'GLib.Source.remove',
         'scale_factor', '320 * scale', 'getWorkAreaForMonitor'], 'tip');
-    has(drw, ['view-more-symbolic', 'shoal-drawer-dots.svg', 'compute_drawer_state', 'shoal-attention-dot',
-        'build_icon_inline_style', 'update_for_actor', 'this._tooltip?.hide(this)', 'super._onDestroy()',
-        'sync_center_spacer', 'shoal-center-spacer'], 'drw');
-    assert(tp.includes('Show Hover Tooltips') && tp.includes('Restore') && ip.includes('Show Attention Dot Badge') &&
+    has(drw, ['pan-start-symbolic', 'compute_drawer_state', 'shoal-attention-dot', 'build_icon_inline_style',
+        'update_for_actor', 'this._tooltip?.hide(this)', 'super._onDestroy()', 'sync_center_spacer',
+        'shoal-center-spacer'], 'drw');
+    assert(!drw.includes('shoal-drawer-dots.svg') && tp.includes('Show Hover Tooltips') && tp.includes('Restore') &&
+        ip.includes('Show Attention Dot Badge') &&
         read('shell/ui/settings/services_page.js').includes('Show Caffeine Keep-Awake Indicator'), 'prefs');
     assert(read('shell/ui/services/service_base.js').includes('this._opts.on_menu_open?.(btn.menu)'), 'srv menu');
 }
@@ -246,7 +247,6 @@ function verify_installed_layout() {
         enumerator.close(null);
     }
 }
-
 const [js_files, dirs] = [[], []];
 walk_repo(REPO_ROOT, js_files, dirs);
 verify_page_rules_and_lint(js_files, dirs);
