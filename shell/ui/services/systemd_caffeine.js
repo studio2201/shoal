@@ -63,6 +63,7 @@ export class SystemdMonitorIndicator {
             default_summary: summarize_systemd_units([]),
             is_enabled: (s) => s.show_systemd_indicator(),
             on_init: () => this._poll(this._btn.cancel),
+            on_middle_click: () => this.refresh(),
             on_menu_open: (menu) => this._rebuild_menu(menu),
         }, extras);
     }
@@ -140,6 +141,7 @@ export class CaffeineIndicator {
             is_enabled: (s) => s.show_caffeine_indicator(),
             on_teardown: () => this._release_inhibit(),
             on_primary_click: () => this._toggle_awake(),
+            on_middle_click: () => this._awake_for_hour(),
             on_menu_open: (menu) => this._rebuild_menu(menu),
         }, extras);
     }
@@ -180,6 +182,7 @@ export class CaffeineIndicator {
         if (this._destroyed || !this._btn.active) return;
         const gen = (this._inhibit_gen += 1);
         const next = !this._awake;
+        this._btn.cancel_poll();
         this._awake = next;
         this._btn.set_summary(this._make_summary(next));
         if (!next) {
@@ -206,15 +209,41 @@ export class CaffeineIndicator {
         this._cookie = cookie;
     }
 
+    _awake_for_hour() {
+        if (this._destroyed || !this._btn.active) return;
+        if (!this._awake) this._toggle_awake();
+        this._btn.schedule_poll(3600000, () => (this._awake ? this._toggle_awake() : null));
+    }
     _rebuild_menu(menu) {
         if (!menu || this._destroyed) return;
         menu.removeAll();
         const s = this._btn.summary;
         add_menu_item(menu, s.title, null, false);
         add_menu_item(menu, this._awake ? 'Disable Caffeine' : 'Enable Caffeine', () => this._toggle_awake());
+        add_menu_item(menu, 'Keep Awake (1 Hour)', () => this._awake_for_hour());
         append_shoal_menu_items(menu, this._extension, this._settings, 'caffeine', true);
     }
 
+    destroy() {
+        if (this._destroyed) return;
+        this._destroyed = true;
+        this._btn.destroy();
+        this._settings = this._extension = null;
+    }
+}
+export class WrappedIndicator {
+    constructor(settings, extension) {
+        [this._settings, this._extension, this._destroyed] = [settings, extension, false];
+    }
+    get active() { return this._btn.active; }
+    get container() { return this._btn.container; }
+    get button_actor() { return this._btn.button_actor; }
+    get_drawer_key() { return this._btn.get_drawer_key(); }
+    sync_icon_size() { this._btn.sync_icon_size(); }
+    get_drawer_item() { return this._btn.get_drawer_item(); }
+    sync_enabled() { this._btn.sync_enabled(); }
+    sync_visibility(animate = false) { this._btn.sync_visibility(animate); }
+    apply_visual_style() { this._btn.apply_visual_style(); }
     destroy() {
         if (this._destroyed) return;
         this._destroyed = true;

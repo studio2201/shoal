@@ -213,7 +213,7 @@ function verify_tray_source_invariants() {
     assert(read('shell/ui/services/service_base.js').includes('this._opts.on_menu_open?.(btn.menu)'), 'srv menu');
     has(read('shell/ui/services/sysupdate_indicator.js'), ['JobRemoved', 'Acquire', 'Install'], 'sysupdate');
     has(read('shell/ui/services/tailscale_indicator.js'), ['http://127.0.0.1:18789', '/health',
-        'openclaw-gateway.service', 'notifications.json', 'monitor_directory', 'Mark Notifications Read'], 'openclaw');
+        'openclaw-gateway.service', 'shell-state.json', 'shoal-bridge.sock', 'on_primary_click', 'Dismiss All'], 'openclaw');
     has(read('shell/ui/services/podman_indicator.js'), ['statusArea?.kelp', 'Hide in Tray Drawer'], 'kelp_tray');
     assert(read('shell/icons/shoal-openclaw-symbolic.svg').includes('<svg'), 'openclaw icon');
 }

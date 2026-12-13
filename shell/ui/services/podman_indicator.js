@@ -28,6 +28,7 @@ export class PodmanIndicator {
             is_enabled: (s) => s.show_podman_indicator(),
             on_init: () => this._poll(this._btn.cancel),
             on_teardown: () => (this._sock_path = null),
+            on_middle_click: () => this._poll(this._btn.cancel),
             on_menu_open: (menu) => this._rebuild_menu(menu),
         }, extras);
     }
@@ -96,6 +97,7 @@ export class PodmanIndicator {
             }
             add_menu_item(menu, 'Refresh Containers', () => this._poll(this._btn.cancel));
         } else {
+            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
             add_menu_item(menu, 'Start Podman Socket', () => systemd_unit_action_async(
                 false, 'podman.socket', 'StartUnit', this._btn.cancel, () => {
                     if (this._btn.cancel && !this._btn.cancel.is_cancelled() && !this._destroyed) {

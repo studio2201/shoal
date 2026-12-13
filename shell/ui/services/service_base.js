@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Shared top-bar service indicator wrapper and async UNIX-socket / D-Bus helpers.
-
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -187,8 +186,9 @@ export class ServiceButton {
         else if (et === Clutter.EventType.BUTTON_PRESS || et === Clutter.EventType.TOUCH_BEGIN) {
             this._tooltip?.hide(this._button);
             const btn_num = et === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;
-            if (btn_num === 1 && this._opts.on_primary_click) {
-                this._opts.on_primary_click();
+            const cb = btn_num === 1 ? this._opts.on_primary_click : (btn_num === 2 ? this._opts.on_middle_click : null);
+            if (cb) {
+                cb();
                 return Clutter.EVENT_STOP;
             }
             if (btn_num === 1 || btn_num === 3) {

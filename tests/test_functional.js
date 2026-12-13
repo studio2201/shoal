@@ -160,15 +160,15 @@ function verify_tooltip_and_services() {
         attn.body.includes('disk full') && stc.build_syncthing_url(cfg, '/scan') === 'https://127.0.0.1:8384/scan' &&
         stc.expand_home_path('~/Sync', '/home/a') === '/home/a/Sync' && !stc.parse_syncthing_config('<gui/>'), 'syncthing');
     const oc = stc.parse_openclaw_health('{"status":"ok","summary":"Clean","checks":[{"name":"CPU","status":"ok"}]}');
-    const nf = stc.parse_openclaw_notifications('{"unread":1,"items":[{"id":"1","title":"OpenClaw Message","body":"Hi"}]}');
-    const [oc_off, oc_n, oc_c, oc_ok] = [stc.summarize_openclaw_state(false, oc, null),
-        stc.summarize_openclaw_state(true, oc, nf), stc.summarize_openclaw_state(true, oc, { ...nf, unread: 0 }),
-        stc.summarize_openclaw_state(true, stc.parse_openclaw_health('{"status":"critical"}'), null)];
-    const du = stc.resolve_openclaw_dashboard_url;
-    assert(oc_off.needs_attention && oc_n.needs_attention && oc_n.unread === 1 && !oc_c.needs_attention &&
-        oc_c.state === 'ok' && oc_ok.needs_attention && !stc.parse_openclaw_notifications('{bad') &&
-        du('{"gateway":{"publicOrigin":"https://h.ts.net/","controlUi":{"basePath":"/oc"}}}') === 'https://h.ts.net/oc' &&
-        du('') === 'http://127.0.0.1:18789/', 'openclaw');
+    const st = stc.parse_openclaw_shell_state('{"state":"attention","active_tasks":0,"dashboard_url":"https://h.ts.net/oc",' +
+        '"last_reply":"**Hello** `world`","attention":[{"id":"1","kind":"approval","title":"Approve","body":"ssh box"}]}');
+    const s = stc.summarize_openclaw_state;
+    const [o0, oa, ow, oi, od] = [s(false, st, oc), s(true, st, oc), s(true, { ...st, attention: [], active_tasks: 1 }),
+        s(true, { ...st, attention: [] }, oc), s(true, null, stc.parse_openclaw_health('{"status":"critical"}'))];
+    assert(o0.needs_attention && oa.needs_attention && oa.title.includes('Needs Approval (1)') &&
+        ow.state === 'working' && !oi.needs_attention && oi.last_reply === 'Hello world' &&
+        oi.dashboard_url === 'https://h.ts.net/oc' && od.degraded && !stc.parse_openclaw_shell_state('{bad') &&
+        stc.normalize_openclaw_url('javascript:x') === 'http://127.0.0.1:18789/', 'openclaw');
     const [r1, r2] = ['HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}',
         'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n1\r\n!\r\n0\r\n\r\n'].map(sp.decode_http_response);
     const [su_up, su_ok] = [sp.summarize_sysupdate_state('47.0', '48.0', ['d']), sp.summarize_sysupdate_state('48.0', '', [])];
