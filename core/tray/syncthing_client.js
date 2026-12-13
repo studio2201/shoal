@@ -173,3 +173,64 @@ export function summarize_syncthing_state(
         title: `Syncthing · Online (${connected}/${total} devices)`, body: folder_note,
     };
 }
+
+export function parse_openclaw_health(raw_text) {
+    if (typeof raw_text !== 'string' || !raw_text.trim()) return null;
+    let raw = null;
+    try {
+        raw = JSON.parse(raw_text);
+    } catch (_err) {
+        return null;
+    }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const norm_st = (v) => {
+        const s = typeof v === 'string' ? v.trim().toLowerCase() : '';
+        return s === 'critical' || s === 'warn' ? s : 'ok';
+    };
+    const str = (v) => (typeof v === 'string' ? v.trim() : '');
+    const checks = [];
+    for (const entry of Array.isArray(raw.checks) ? raw.checks.slice(0, 12) : []) {
+        if (!entry || typeof entry !== 'object') continue;
+        const name = str(entry.name);
+        if (!name) continue;
+        checks.push({ name, status: norm_st(entry.status), detail: str(entry.detail) });
+    }
+    return {
+        status: norm_st(raw.status),
+        updated_at: str(raw.updated_at),
+        model: str(raw.model),
+        summary: str(raw.summary),
+        checks,
+    };
+}
+
+export function summarize_openclaw_state(gateway_up, health = null) {
+    const model = health?.model || '';
+    const updated_at = health?.updated_at || '';
+    if (!gateway_up) {
+        return {
+            state: 'offline', needs_attention: true,
+            title: 'OpenClaw · Offline',
+            body: 'Gateway not running on 127.0.0.1:18789',
+            model, updated_at, checks: [],
+        };
+    }
+    const st = health?.status === 'critical' || health?.status === 'warn'
+        ? health.status
+        : (health ? 'ok' : 'online');
+    const title_map = {
+        critical: 'OpenClaw · Critical',
+        warn: 'OpenClaw · Warning',
+        ok: 'OpenClaw · Healthy',
+        online: 'OpenClaw · Online',
+    };
+    return {
+        state: st,
+        needs_attention: st === 'warn' || st === 'critical',
+        title: title_map[st],
+        body: health?.summary || 'Gateway live on 127.0.0.1:18789',
+        model,
+        updated_at,
+        checks: health?.checks || [],
+    };
+}

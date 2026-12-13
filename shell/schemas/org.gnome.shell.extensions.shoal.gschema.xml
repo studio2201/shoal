@@ -111,6 +111,16 @@
       <summary>Show Caffeine keep-awake top-bar indicator</summary>
       <description>Displays an optional session idle/suspend inhibitor toggle indicator in the top bar.</description>
     </key>
+    <key name="show-openclaw-indicator" type="b">
+      <default>false</default>
+      <summary>Show OpenClaw system health top-bar indicator</summary>
+      <description>Monitors local OpenClaw gateway status, scheduled health checks, and service controls in the top bar.</description>
+    </key>
+    <key name="show-kelp-in-tray" type="b">
+      <default>false</default>
+      <summary>Integrate Kelp icon into Shoal tray</summary>
+      <description>Adopts the Kelp auto-tiler top-bar icon into Shoal tray ordering, compact styling, and the inline drawer.</description>
+    </key>
     <key name="watched-systemd-units" type="as">
       <default>['sshd.service', 'syncthing.service', 'tailscaled.service']</default>
       <summary>Watched systemd units for the unit monitor</summary>

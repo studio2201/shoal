@@ -8,10 +8,10 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { drawer_expands_right, resolve_panel_box_name } from '../../core/ui/icon_style.js';
 import { ExtensionSettings } from '../../core/ui/settings/gsettings.js';
 import { CaffeineIndicator, SystemdMonitorIndicator } from '../ui/services/systemd_caffeine.js';
-import { PodmanIndicator } from '../ui/services/podman_indicator.js';
+import { KelpTrayAdapter, PodmanIndicator } from '../ui/services/podman_indicator.js';
 import { SyncthingIndicator } from '../ui/services/syncthing_indicator.js';
 import { SysupdateIndicator } from '../ui/services/sysupdate_indicator.js';
-import { TailscaleIndicator } from '../ui/services/tailscale_indicator.js';
+import { OpenClawIndicator, TailscaleIndicator } from '../ui/services/tailscale_indicator.js';
 import { TrayDrawer, relayout_tray_containers } from '../ui/tray_drawer.js';
 import { TrayTooltip } from '../ui/tray_tooltip.js';
 import { clear_icon_path_cache } from './icon_resolver.js';
@@ -25,6 +25,7 @@ const SERVICE_SPECS = [
     ['show-syncthing-indicator', SyncthingIndicator], ['show-sysupdate-indicator', SysupdateIndicator],
     ['show-tailscale-indicator', TailscaleIndicator], ['show-podman-indicator', PodmanIndicator],
     ['show-systemd-indicator', SystemdMonitorIndicator], ['show-caffeine-indicator', CaffeineIndicator],
+    ['show-openclaw-indicator', OpenClawIndicator], ['show-kelp-in-tray', KelpTrayAdapter],
 ];
 
 export class TrayWatcher {
@@ -55,11 +56,10 @@ export class TrayWatcher {
         this.tooltip = new TrayTooltip(this.settings);
         this.drawer = new TrayDrawer(this.settings, () => this._sync_drawer_icons(false, true),
             () => this._drawer_items(), this.tooltip);
-        const on_srv = () => {
-            this.drawer?.sync();
-            this.drawer?.queue_spacer_sync();
+        const opts = {
+            tooltip: this.tooltip, drawer: this.drawer, on_attached: () => this._relayout_icons(),
+            on_state_changed: () => [this.drawer?.sync(), this.drawer?.queue_spacer_sync()],
         };
-        const opts = { tooltip: this.tooltip, drawer: this.drawer, on_state_changed: on_srv };
         this._services = SERVICE_SPECS.map(([key, Cls]) => ({ key, indicator: new Cls(this.settings, this.extension, opts) }));
         this.legacy_tray = new LegacyTray(this.settings, this.extension);
         this.bus = new WatcherBus((b, p, o) => this._register_item(b, p, o), () => Array.from(this._items.keys()));

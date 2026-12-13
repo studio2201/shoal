@@ -24,6 +24,8 @@ const BOOL_KEYS = Object.freeze([
     'show-podman-indicator',
     'show-systemd-indicator',
     'show-caffeine-indicator',
+    'show-openclaw-indicator',
+    'show-kelp-in-tray',
 ]);
 
 const UINT_BOUNDS = Object.freeze({
@@ -214,6 +216,8 @@ export class ExtensionSettings {
             this.set_show_podman_indicator(false);
             this.set_show_systemd_indicator(false);
             this.set_show_caffeine_indicator(false);
+            this.set_show_openclaw_indicator(false);
+            this.set_show_kelp_in_tray(false);
             this.set_watched_systemd_units(DEFAULT_WATCHED_UNITS);
             this.set_hidden_apps([]);
             this.set_attention_color_rgba(DEFAULT_ATTENTION_COLOR);

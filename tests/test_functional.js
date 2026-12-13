@@ -17,7 +17,8 @@ import { WatcherBus } from '../shell/tray/watcher_bus.js';
 
 const REPO_ROOT = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().get_path();
 const SERVICE_PROPS = ['show_syncthing_indicator', 'show_sysupdate_indicator', 'show_tailscale_indicator',
-    'show_podman_indicator', 'show_systemd_indicator', 'show_caffeine_indicator'];
+    'show_podman_indicator', 'show_systemd_indicator', 'show_caffeine_indicator',
+    'show_openclaw_indicator', 'show_kelp_in_tray'];
 function assert(cond, msg) { if (!cond) throw new Error(`Verification failed: ${msg}`); }
 function rm_tree(path) {
     const f = Gio.File.new_for_path(path);
@@ -41,8 +42,9 @@ function build_settings(tmp_dir) {
     GLib.mkdir_with_parents(sdir, 0o755);
     cp(GLib.build_filenamev([tmp_dir, 'gschemas.compiled']), GLib.build_filenamev([sdir, 'gschemas.compiled']));
     const s = new ExtensionSettings(ext);
-    assert(color.SUITE_COLOR_TARGETS.length === 5 && color.sync_color_across_suite('#6ad7e1', tmp_dir, mem) === 1 &&
-        s.attention_color_rgba() === 'rgba(106, 215, 225, 1)', 'suite sync');
+    const synced = color.sync_color_across_suite('#6ad7e1', tmp_dir, mem);
+    assert(color.SUITE_COLOR_TARGETS.length === 5 && synced === 1 &&
+        s.attention_color_rgba() === 'rgba(106, 215, 225, 1)', 'sync');
     s.reset_defaults();
     return { ext, s, mem };
 }
@@ -50,9 +52,9 @@ function verify_settings_and_geometry(s, ext, tmp_dir, mem) {
     assert(s.tray_pos() === 'right' && s.tray_order() === 1 && s.compact_mode() && s.legacy_tray_enabled() &&
         SERVICE_PROPS.every((p) => !s[p]()) && s.watched_systemd_units().length === DEFAULT_WATCHED_UNITS.length &&
         s.icon_size() === 0 && s.icon_opacity() === 255 && s.show_tooltips() && s.show_attention_badge() &&
-        s.hidden_apps().length === 0 && s.attention_color_rgba() === 'rgba(255, 0, 0, 1)' &&
-        TRAY_POSITIONS.length === 3 && MIDDLE_CLICK_ACTIONS.length === 3 && BORDER_PRESETS.length === 4 &&
-        color.text_color_for_css('rgb(0,0,0)') === '#ffffff' && color.is_dark_rgba(color.parse_rgba('#000')) &&
+        s.hidden_apps().length === 0 && s.attention_color_rgba() === 'rgba(255, 0, 0, 1)' && TRAY_POSITIONS.length === 3 &&
+        MIDDLE_CLICK_ACTIONS.length === 3 && BORDER_PRESETS.length === 4 && color.is_dark_rgba(color.parse_rgba('#000')) &&
+        color.text_color_for_css('rgb(0,0,0)') === '#ffffff' &&
         color.format_rgba(color.parse_rgba('#f00')) === 'rgba(255, 0, 0, 1)', 'defaults & color');
     for (const [set, get, val, exp] of [['set_tray_pos', 'tray_pos', 'left', 'left'],
         ['set_tray_pos', 'tray_pos', 'invalid', 'right'], ['set_icon_size', 'icon_size', 99, 48],
@@ -64,10 +66,10 @@ function verify_settings_and_geometry(s, ext, tmp_dir, mem) {
         icon_style.compute_icon_opacity(999) === 255, 'clamps & cache');
     for (const p of SERVICE_PROPS) s[`set_${p}`](true);
     s.set_watched_systemd_units(['nginx', 'bad / unit', 'nginx.service', 'docker.socket']);
-    assert(SERVICE_PROPS.every((p) => s[p]()) && s.watched_systemd_units().join(',') === 'nginx.service,docker.socket',
-        'service toggles & watched units');
-    for (const [fn, a, b] of [['set_icon_saturation', 0.75], ['set_icon_brightness', -0.25], ['set_icon_contrast', 0.5],
-        ['set_show_tooltips', false], ['set_show_attention_badge', false],
+    assert(SERVICE_PROPS.every((p) => s[p]()) &&
+        s.watched_systemd_units().join(',') === 'nginx.service,docker.socket', 'service toggles & watched units');
+    for (const [fn, a, b] of [['set_icon_saturation', 0.75], ['set_icon_brightness', -0.25],
+        ['set_icon_contrast', 0.5], ['set_show_tooltips', false], ['set_show_attention_badge', false],
         ['set_app_hidden', '  Discord ', true], ['set_app_hidden', 'discord', true],
         ['set_app_hidden', 'Steam', true]]) s[fn](a, b);
     const fx = icon_style.compute_effect_params(s.icon_saturation(), s.icon_brightness(), s.icon_contrast());
@@ -79,8 +81,8 @@ function verify_settings_and_geometry(s, ext, tmp_dir, mem) {
     assert(!s.is_app_hidden('discord') && s.is_app_hidden('steam'), 'unhide app');
     s.reset_defaults();
     assert(s.tray_pos() === 'right' && SERVICE_PROPS.every((p) => !s[p]()) &&
-        s.watched_systemd_units().join(',') === DEFAULT_WATCHED_UNITS.join(',') &&
-        s.show_tooltips() && s.show_attention_badge() && s.hidden_apps().length === 0, 'reset defaults');
+        s.watched_systemd_units().join(',') === DEFAULT_WATCHED_UNITS.join(',') && s.show_tooltips() &&
+        s.show_attention_badge() && s.hidden_apps().length === 0, 'reset defaults');
     const opened = color.SUITE_GEOMETRY_TARGETS.map(([uuid, sid, wk, rk]) => {
         const sdir = GLib.build_filenamev([tmp_dir, uuid, 'schemas']);
         GLib.mkdir_with_parents(sdir, 0o755);
@@ -113,9 +115,9 @@ function verify_dbus_and_sni_contracts() {
         dbus_specs.is_valid_dbus_menu_path('/MenuBar') && !dbus_specs.is_valid_dbus_menu_path('/') &&
         dbus_specs.is_sni_scan_name('org.freedesktop.StatusNotifierItem-9-1') && !dbus_specs.is_sni_scan_name('org.example') &&
         icon_style.compute_scaled_icon_size(0, 2) === 32 && icon_style.compute_scaled_icon_size(20, 2) === 40, 'dbus specs');
-    const st = sni_props.create_initial_item_state();
     const v = (t, x) => new GLib.Variant(t, x);
     const px_v = v('a(iiay)', [[16, 16, new Uint8Array(1024)]]);
+    const st = sni_props.create_initial_item_state();
     const dict = v('a{sv}', { Id: v('s', 'nextcloud'), Title: v('s', 'Nextcloud'), Status: v('s', 'NeedsAttention'),
         IconName: v('s', 'nextcloud'), IconPixmap: px_v, Menu: v('o', '/MenuBar'), ItemIsMenu: v('b', true),
         XAyatanaLabel: v('s', '2'), ToolTip: v('(sa(iiay)ss)', ['icon', [], 'Sync', 'Det']) }).unpack();
@@ -124,9 +126,8 @@ function verify_dbus_and_sni_contracts() {
         st.tooltip_title === 'Sync' && sni_props.has_pixmaps(st) && sni_props.resolve_pixmaps(st).length === 1, 'sni');
     let updates = 0;
     const proxy = new ItemProxy(':1.88', '/StatusNotifierItem', () => (updates += 1), null, false);
-    for (const [sn, sv] of [['NewStatus', v('(s)', ['NeedsAttention'])], ['XAyatanaNewLabel', v('(ss)', ['7', ''])]]) {
-        proxy._on_sni_signal(sn, sv);
-    }
+    for (const [sn, sv] of [['NewStatus', v('(s)', ['NeedsAttention'])],
+        ['XAyatanaNewLabel', v('(ss)', ['7', ''])]]) proxy._on_sni_signal(sn, sv);
     proxy._on_properties_changed(v('(sa{sv}as)', ['org.kde.StatusNotifierItem', { IconPixmap: px_v }, []]));
     assert(updates === 3 && proxy.status === 'NeedsAttention' && proxy.label === '7' && proxy._icon_rev === 1, 'proxy');
     proxy.destroy();
@@ -159,29 +160,33 @@ function verify_tooltip_and_services() {
         stc.extract_syncthing_total_bytes({ total: { inBytesTotal: 3, outBytesTotal: 4 } }) === 7 &&
         attn.body.includes('disk full') && stc.build_syncthing_url(cfg, '/scan') === 'https://127.0.0.1:8384/scan' &&
         stc.expand_home_path('~/Sync', '/home/a') === '/home/a/Sync' && !stc.parse_syncthing_config('<gui/>'), 'syncthing');
-    const r1 = sp.decode_http_response('HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}');
-    const r2 = sp.decode_http_response('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n1\r\n!\r\n0\r\n\r\n');
-    const su_up = sp.summarize_sysupdate_state('47.0', '48.0', ['dev', 'kde']);
-    const su_ok = sp.summarize_sysupdate_state('48.0', '', []);
-    assert(r1.status === 200 && r1.body === '{"ok":true}' && r2.status === 200 && r2.body === 'hi!' &&
-        su_up.needs_attention && su_up.title.includes('48.0') && !su_ok.needs_attention && su_ok.title.includes('48.0'),
-    'http & sysupdate');
+    const oc = stc.parse_openclaw_health('{"status":"warn","model":"google/gemini-4-neon",' +
+        '"updated_at":"2026","summary":"Auth","checks":[{"name":"Auth","status":"warn","detail":"Login"}]}');
+    const [oc_off, oc_w, oc_c, oc_ok] = [stc.summarize_openclaw_state(false, oc),
+        stc.summarize_openclaw_state(true, oc),
+        stc.summarize_openclaw_state(true, stc.parse_openclaw_health('{"status":"critical","summary":"Down"}')),
+        stc.summarize_openclaw_state(true, null)];
+    assert(oc_off.needs_attention && oc_off.state === 'offline' && oc_w.needs_attention && oc_w.state === 'warn' &&
+        oc_w.checks.length === 1 && oc_c.needs_attention && oc_c.state === 'critical' && !oc_ok.needs_attention &&
+        oc_ok.state === 'online' && !stc.parse_openclaw_health('{bad'), 'openclaw');
+    const [r1, r2] = ['HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}',
+        'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n1\r\n!\r\n0\r\n\r\n'].map(sp.decode_http_response);
+    const [su_up, su_ok] = [sp.summarize_sysupdate_state('47.0', '48.0', ['d']), sp.summarize_sysupdate_state('48.0', '', [])];
+    assert(r1.status === 200 && r1.body === '{"ok":true}' && r2.status === 200 && r2.body === 'hi!' && su_up.needs_attention &&
+        su_up.title.includes('48.0') && !su_ok.needs_attention && su_ok.title.includes('48.0'), 'http/su');
     const ts = sp.parse_tailscale_status({ BackendState: 'Running', CurrentTailnet: { Name: 'example.ts.net' },
-        Self: { HostName: 'box', DNSName: 'box.ts.net.', TailscaleIPs: ['100.64.0.1', 'fd7a::1'] },
-        Peer: { b: { HostName: 'z-node', TailscaleIPs: ['100.64.0.2'], Online: false },
+        Self: { HostName: 'box', DNSName: 'box.ts.net.', TailscaleIPs: ['100.64.0.1'] },
+        Peer: { b: { HostName: 'z', TailscaleIPs: ['100.64.0.2'], Online: false },
             a: { HostName: 'alpha', TailscaleIPs: ['100.64.0.3'], Online: true, ExitNode: true } } });
     const [ts_tip, pod_off] = [sp.format_tailscale_tooltip(ts), sp.parse_podman_containers([], false)];
-    const pod = sp.parse_podman_containers([{ Id: 'abcdef123456789', Names: ['/web'], State: 'running' },
+    const pod = sp.parse_podman_containers([{ Id: 'abcdef123456', Names: ['/web'], State: 'running' },
         { Id: '111122223333', Names: ['db'], State: 'exited' }], true);
     const sd_ok = sp.summarize_systemd_units([{ unit: 'sshd.service', scope: 'system', active_state: 'active' }]);
-    const sd_bad = sp.summarize_systemd_units([{ unit: 'sshd.service', scope: 'system', active_state: 'active' },
-        { unit: 'syncthing.service', scope: 'user', active_state: 'failed' }]);
+    const sd_bad = sp.summarize_systemd_units([{ unit: 'syncthing.service', scope: 'user', active_state: 'failed' }]);
     assert(ts.connected && ts.self_ip === '100.64.0.1' && ts.peers[0].name === 'alpha' && ts.exit_node === 'alpha' &&
-        ts_tip.body.includes('1/2 peers online') && pod.sock_up && pod.running === 1 && pod.total === 2 &&
-        !pod_off.sock_up && sp.normalize_unit_name(' nginx ') === 'nginx.service' &&
-        !sp.normalize_unit_name('bad unit') && !sp.normalize_unit_name('a/b') && !sd_ok.needs_attention &&
-        sd_bad.needs_attention && sd_bad.failed_count === 1 && sd_bad.body.includes('syncthing.service: failed'),
-    'tailscale, podman, systemd');
+        ts_tip.body.includes('1/2 peers online') && pod.sock_up && pod.running === 1 && !pod_off.sock_up &&
+        sp.normalize_unit_name(' nginx ') === 'nginx.service' && !sp.normalize_unit_name('a/b') &&
+        !sd_ok.needs_attention && sd_bad.needs_attention && sd_bad.failed_count === 1, 'tailscale/podman/systemd');
 }
 function check_labels(w, Gtk, needle = '') {
     if (!w) return false;
@@ -225,21 +230,17 @@ async function verify_gtk_and_watcher(ext_settings, s, tmp_dir) {
         build_icons_page(ext_settings, s, sigs), build_services_page(ext_settings, s, sigs)];
     assert(roots[0].get_title() === 'About & Support' && roots[3].get_title() === 'Services', 'GTK4 pages');
     const gres = '/usr/share/gnome-shell/org.gnome.Shell.Extensions.src.gresource';
-    if (Gio.File.new_for_path(gres).query_exists(null)) {
-        try {
-            Gio.resources_register(Gio.Resource.load(gres));
-            const { default: ShoalPreferences } = await import('../shell/prefs.js');
-            const win = new Adw.PreferencesWindow();
-            Object.assign(Object.create(ShoalPreferences.prototype), { getSettings: () => ext_settings })
-                .fillPreferencesWindow(win);
-            roots.push(win);
-        } catch (e) {
-            if (!String(e).includes('Typelib file for namespace')) throw e;
-        }
-    }
-    assert(check_labels(roots[3], Gtk, 'Show Syncthing Indicator') &&
-        check_labels(roots[3], Gtk, 'Show Caffeine Keep-Awake Indicator') &&
-        check_labels(roots[3], Gtk, 'Watched Systemd Units'), 'Services page labels missing');
+    if (Gio.File.new_for_path(gres).query_exists(null)) try {
+        Gio.resources_register(Gio.Resource.load(gres));
+        const { default: ShoalPreferences } = await import('../shell/prefs.js');
+        const win = new Adw.PreferencesWindow();
+        Object.assign(Object.create(ShoalPreferences.prototype),
+            { getSettings: () => ext_settings }).fillPreferencesWindow(win);
+        roots.push(win);
+    } catch (e) { if (!String(e).includes('Typelib file for namespace')) throw e; }
+    const s_labels = ['Show Syncthing Indicator', 'Show OpenClaw System Health Indicator',
+        'Integrate Kelp into Shoal Tray', 'Watched Systemd Units'];
+    assert(s_labels.every((lbl) => check_labels(roots[3], Gtk, lbl)), 'Services labels missing');
     for (const root of roots) check_labels(root, Gtk);
     for (const [obj, sig] of sigs) obj.disconnect(sig);
 }

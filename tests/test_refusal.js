@@ -12,10 +12,7 @@ const BANNED_STEMS = new Set([
 const CODE_ROOTS = ['core', 'shell'].map((name) => GLib.build_filenamev([REPO_ROOT, name]));
 const is_code = (file) => CODE_ROOTS.some((root) => file.startsWith(`${root}/`));
 
-function assert(cond, msg) {
-    if (!cond) throw new Error(`Verification failed: ${msg}`);
-}
-
+function assert(cond, msg) { if (!cond) throw new Error(`Verification failed: ${msg}`); }
 function read_text(path) {
     const [ok, bytes] = GLib.file_get_contents(path);
     assert(ok, `failed to read ${path}`);
@@ -41,23 +38,19 @@ function strip_strings_and_line_comment(raw) {
     }
     return out;
 }
-
 function walk_repo(dir_path, js_files, dirs) {
     dirs.push(dir_path);
-    const enumerator = Gio.File.new_for_path(dir_path).enumerate_children(
-        'standard::name,standard::type', Gio.FileQueryInfoFlags.NONE, null,
-    );
-    let info;
-    while ((info = enumerator.next_file(null)) !== null) {
+    const en = Gio.File.new_for_path(dir_path).enumerate_children(
+        'standard::name,standard::type', Gio.FileQueryInfoFlags.NONE, null);
+    for (let info; (info = en.next_file(null)) !== null;) {
         const name = info.get_name();
         if (name.startsWith('.') || name === 'dist' || name === 'target') continue;
         const full = GLib.build_filenamev([dir_path, name]);
         if (info.get_file_type() === Gio.FileType.DIRECTORY) walk_repo(full, js_files, dirs);
         else if (name.endsWith('.js')) js_files.push(full);
     }
-    enumerator.close(null);
+    en.close(null);
 }
-
 function check_js_file(file, legacy) {
     const content = read_text(file);
     const lines = content.endsWith('\n') ? content.slice(0, -1).split('\n') : content.split('\n');
@@ -154,7 +147,7 @@ function verify_boundaries_and_invariants() {
         'Derived from Ubuntu AppIndicator Support', 'org.kde.StatusNotifierWatcher',
         'org.freedesktop.StatusNotifierWatcher', '[shoal] sni-refresh', '[shoal] dbusmenu-reload',
         '"51"', '"settings-schema": "org.gnome.shell.extensions.shoal"',
-        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.10.2', '"name": "Studio 2201: Shoal (System Tray)"',
+        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.11.0', '"name": "Studio 2201: Shoal (System Tray)"',
         'Sync Color Across Suite', 'sync_color_across_suite', 'BORDER_PRESETS',
         'this.unload_theme()', 'load_stylesheet(file)', 'Support &amp; Community',
         'NewMenu', 'NewIconThemePath', 'MAX_PATH_CACHE = 128', 'clear_icon_path_cache()',
@@ -169,7 +162,6 @@ function verify_boundaries_and_invariants() {
     const prefs_pages = read_text(GLib.build_filenamev([REPO_ROOT, 'shell/ui/settings/prefs_pages.js']));
     assert(!/new Gtk\.Label\(\{[^}]*&amp;/s.test(prefs_pages), 'Gtk.Label must not contain raw &amp; without use_markup');
 }
-
 function verify_tray_source_invariants() {
     const read = (rel) => read_text(GLib.build_filenamev([REPO_ROOT, rel]));
     const has = (src, keys, msg) => keys.forEach((k) => assert(src.includes(k), `${msg}: ${k}`));
@@ -220,6 +212,10 @@ function verify_tray_source_invariants() {
         read('shell/ui/settings/services_page.js').includes('Show Caffeine Keep-Awake Indicator'), 'prefs');
     assert(read('shell/ui/services/service_base.js').includes('this._opts.on_menu_open?.(btn.menu)'), 'srv menu');
     has(read('shell/ui/services/sysupdate_indicator.js'), ['JobRemoved', 'Acquire', 'Install'], 'sysupdate');
+    has(read('shell/ui/services/tailscale_indicator.js'),
+        ['http://127.0.0.1:18789', '/health', 'openclaw-gateway.service'], 'openclaw');
+    has(read('shell/ui/services/podman_indicator.js'), ['statusArea?.kelp', 'Hide in Tray Drawer'], 'kelp_tray');
+    assert(read('shell/icons/shoal-openclaw-symbolic.svg').includes('<svg'), 'openclaw icon');
 }
 function verify_installed_layout() {
     const dist = GLib.build_filenamev([REPO_ROOT, 'dist']);

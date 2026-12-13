@@ -20,6 +20,10 @@ const SERVICE_TOGGLES = Object.freeze([
         'Watch selected user and system systemd units and control their state'],
     ['show-caffeine-indicator', 'show_caffeine_indicator', 'Show Caffeine Keep-Awake Indicator',
         'One-click top-bar inhibitor to keep display and system awake'],
+    ['show-openclaw-indicator', 'show_openclaw_indicator', 'Show OpenClaw System Health Indicator',
+        'Monitor local OpenClaw gateway status, 30-minute health checks, and service controls'],
+    ['show-kelp-in-tray', 'show_kelp_in_tray', 'Integrate Kelp into Shoal Tray',
+        'Adopt the Kelp auto-tiler top-bar icon into Shoal layout, compact spacing, and drawer'],
 ]);
 
 function add_services_group(page, settings) {
