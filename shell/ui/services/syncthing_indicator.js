@@ -7,6 +7,8 @@ import Gio from 'gi://Gio';
 import Graphene from 'gi://Graphene';
 import Soup from 'gi://Soup';
 import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as stc from '../../../core/tray/syncthing_client.js';
 import { disconnect_signal, launch_uri_async, populate_syncthing_menu } from '../../tray/menu_builder.js';
 import { ServiceButton, systemd_unit_action_async } from './service_base.js';
