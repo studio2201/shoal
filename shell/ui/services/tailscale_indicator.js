@@ -241,6 +241,7 @@ export class OpenClawIndicator extends WrappedIndicator {
     }
     _open_dashboard() {
         this._ui?.pop?.close();
+        if (this._btn.summary.attention.length > 0) this._dismiss_attention();
         launch_uri_async(this._btn.summary.dashboard_url, this._btn.cancel);
     }
 }
