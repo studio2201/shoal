@@ -37,14 +37,13 @@ export function relayout_tray_containers(target, start_idx, expand_right, drawer
         if (is_drawer_key_hidden(ic?.get_drawer_key?.(), hidden_apps)) hidden_items.push(ic);
         else visible_items.push(ic);
     }
-    const before = expand_right ? visible_items : hidden_items;
-    const after = expand_right ? hidden_items : visible_items;
-    for (const ic of before) {
+    if (expand_right && drawer) idx = drawer.relayout(target, idx);
+    for (const ic of hidden_items) {
         place_panel_container(target, ic.container, idx);
         idx += 1;
     }
-    if (drawer) idx = drawer.relayout(target, idx);
-    for (const ic of after) {
+    if (!expand_right && drawer) idx = drawer.relayout(target, idx);
+    for (const ic of visible_items) {
         place_panel_container(target, ic.container, idx);
         idx += 1;
     }
