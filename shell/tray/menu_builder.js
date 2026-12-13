@@ -83,9 +83,14 @@ export function populate_syncthing_menu(menu, summary, config, handlers) {
     if (!config?.base_url) ui.setSensitive(false);
     if (summary.state !== 'offline') {
         add(menu, 'Rescan All Folders', () => handlers.on_rescan?.());
+        add(menu, handlers.paused ? 'Resume Syncing' : 'Pause Syncing', () => handlers.on_toggle_pause?.());
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         add(menu, 'Restart Syncthing', () => handlers.on_systemd?.('RestartUnit'));
         add(menu, 'Stop Syncthing', () => handlers.on_systemd?.('StopUnit'));
-    } else add(menu, 'Start Syncthing', () => handlers.on_systemd?.('StartUnit'));
+    } else {
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        add(menu, 'Start Syncthing', () => handlers.on_systemd?.('StartUnit'));
+    }
     append_shoal_menu_items(menu, handlers.extension, handlers.settings, handlers.drawer_key, true);
 }
 

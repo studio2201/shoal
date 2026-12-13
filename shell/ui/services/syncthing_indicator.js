@@ -30,7 +30,7 @@ export class SyncthingIndicator {
         this._settings = settings;
         this._extension = extension;
         this._session = this._config = this._prev_total_bytes = null;
-        this._spinning = false;
+        this._spinning = this._paused = false;
         this._destroyed = false;
         this._btn = new ServiceButton(settings, extension, {
             drawer_key: 'syncthing',
@@ -49,6 +49,7 @@ export class SyncthingIndicator {
                 this._session?.abort();
                 this._session = this._config = null;
             },
+            on_middle_click: () => (this._config?.base_url ? launch_uri_async(this._config.base_url, this._btn.cancel) : null),
             on_menu_open: (menu) => this._rebuild_menu(menu),
         }, extras);
     }
@@ -195,11 +196,13 @@ export class SyncthingIndicator {
                 if (p) launch_uri_async(Gio.File.new_for_path(p).get_uri(), this._btn.cancel);
             },
             on_open_ui: () => launch_uri_async(this._config?.base_url, this._btn.cancel),
-            on_rescan: () => this._soup_json('POST', '/rest/db/scan', this._btn.cancel).then(() => {
-                if (this._btn.cancel && !this._btn.cancel.is_cancelled() && !this._destroyed) {
-                    this._schedule_poll(1200);
-                }
-            }),
+            paused: this._paused,
+            on_rescan: () => this._soup_json('POST', '/rest/db/scan', this._btn.cancel).then(() => this._schedule_poll(1200)),
+            on_toggle_pause: () => {
+                const next = !this._paused;
+                this._soup_json('POST', next ? '/rest/system/pause' : '/rest/system/resume', this._btn.cancel)
+                    .then(() => [(this._paused = next), this._schedule_poll(1000)]);
+            },
             on_systemd: (op) => systemd_unit_action_async(false, 'syncthing.service', op, this._btn.cancel, () => {
                 if (this._btn.cancel && !this._btn.cancel.is_cancelled() && !this._destroyed) {
                     this._schedule_poll(1200);
