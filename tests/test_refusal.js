@@ -140,6 +140,7 @@ function verify_boundaries_and_invariants() {
         'shell/tray/dbus_menu.js', 'shell/tray/menu_builder.js', 'shell/tray/legacy_tray.js',
         'metadata.json', 'shell/schemas/org.gnome.shell.extensions.shoal.gschema.xml',
         'shell/ui/settings/rows.js', 'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js',
+        'shell/ui/tray_tooltip.js', 'shell/ui/tray_drawer.js',
     ];
     const combined = check_files.map((rel) => read_text(GLib.build_filenamev([REPO_ROOT, rel]))).join('\n');
     const reqs = [
@@ -151,7 +152,7 @@ function verify_boundaries_and_invariants() {
         'Derived from Ubuntu AppIndicator Support', 'org.kde.StatusNotifierWatcher',
         'org.freedesktop.StatusNotifierWatcher', '[shoal] sni-refresh', '[shoal] dbusmenu-reload',
         '"51"', '"settings-schema": "org.gnome.shell.extensions.shoal"',
-        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.7.6', '"name": "Studio 2201: Shoal (System Tray)"',
+        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.8.0', '"name": "Studio 2201: Shoal (System Tray)"',
         'Sync Color Across Suite', 'sync_color_across_suite', 'BORDER_PRESETS',
         'this.unload_theme()', 'load_stylesheet(file)', 'Support &amp; Community',
         'NewMenu', 'NewIconThemePath', 'MAX_PATH_CACHE = 128', 'clear_icon_path_cache()',
@@ -162,6 +163,50 @@ function verify_boundaries_and_invariants() {
     assert(!combined.includes('Rust installer') && !combined.includes('cargo install'), 'No Rust CLI reference');
     const prefs_pages = read_text(GLib.build_filenamev([REPO_ROOT, 'shell/ui/settings/prefs_pages.js']));
     assert(!/new Gtk\.Label\(\{[^}]*&amp;/s.test(prefs_pages), 'Gtk.Label must not contain raw &amp; without use_markup');
+}
+
+function verify_tray_source_invariants() {
+    const read = (rel) => read_text(GLib.build_filenamev([REPO_ROOT, rel]));
+    const has = (src, keys, msg) => keys.forEach((k) => assert(src.includes(k), `${msg}: ${k}`));
+    const [ext, watcher, legacy, panel, dm, mb, proxy, res, gs, tip, drw, tp, ip] = [
+        'shell/extension.js', 'shell/tray/watcher.js', 'shell/tray/legacy_tray.js', 'shell/tray/panel_icon.js',
+        'shell/tray/dbus_menu.js', 'shell/tray/menu_builder.js', 'shell/tray/item_proxy.js', 'shell/tray/icon_resolver.js',
+        'core/ui/settings/gsettings.js', 'shell/ui/tray_tooltip.js', 'shell/ui/tray_drawer.js',
+        'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js'].map(read);
+    has(watcher, ['was_loading', 'this._refresh_all_icons()', 'get_custom_stylesheets()', 'this._scale_factor',
+        'if (loaded) this._current_theme = theme;', 'this._owner_keys.delete(entry.owner_key)',
+        'this._items.has(target_key)', 'new TrayTooltip', 'new TrayDrawer', 'this.tooltip?.hide()'], 'watcher');
+    assert(!ext.includes('unload_theme') && !watcher.includes('has_key(') && gs.includes('this.ext.delay()') &&
+        gs.includes('this.ext.apply()') && watcher.indexOf('this.bus.destroy()') <
+        watcher.lastIndexOf('this._unregister_item(key)') && watcher.indexOf('this._scale_factor = next_scale') <
+        watcher.indexOf('this._refresh_all_icons()') &&
+        /ctx\.connect\('changed'[\s\S]{0,60}if \(this\._loading_theme\) return;/.test(watcher), 'watcher theme/bus');
+    has(legacy, ['BUTTON_RELEASE', 'KEY_PRESS', 'SHIFT_MASK', 'entry.show_prefs === show_prefs', '_sync_effect(',
+        'if (t === Clutter.EventType.KEY_RELEASE) tray_icon.click(event);', 'remove_child(tray_icon)'], 'legacy');
+    assert(legacy.split('tray_icon.click').length === 3 && !panel.includes('setMenu(') &&
+        legacy.indexOf('this._buttons.keys()') < legacy.indexOf('unmanage_screen()'), 'legacy/panel');
+    has(panel, ['_setOpenedSubMenu', 'track_open_submenu', '_onDestroy()', 'super._onDestroy()',
+        'Gio.FileIcon) this._icon.gicon = null;', '_open_context_menu', 'is_attn ? this.settings.attention_color_rgba()',
+        'get_drawer_key()', "startsWith(':')", 'shoal-attention-dot'], 'panel');
+    has(mb, ["'Loading…'", 'reactive: false', 'disconnect_signal', '_shoal_alive = true', '_shoal_alive = false',
+        'close_submenu_descendants(open_submenus, submenu, true)', 'Hide in Tray Drawer', 'Show on Top Bar'], 'mb');
+    const rebuild_body = dm.slice(dm.indexOf('rebuild_popup_menu() {'), dm.indexOf('destroy() {'));
+    has(dm, ['this._open_submenus.size > 0', 'this._menu_gen', 'this._layout_gen = 0;', 'depth + 1',
+        'const gen = (this._layout_gen += 1);', 'if (gen !== this._layout_gen) return;', '!this.popup_menu?.isOpen',
+        'this._dirty = true', 'GLib.Source.remove(this._reload_timer)', 'target_menu._shoal_alive === false',
+        'sub_gen !== target_menu._shoal_sub_gen'], 'dbus_menu');
+    assert(!rebuild_body.includes('_layout_gen') && dm.slice(dm.indexOf('destroy() {')).includes('this._layout_gen += 1;') &&
+        !dm.includes('_track_submenu') && !dm.includes('DBusCallFlags.NONE') && !proxy.includes('DBusCallFlags.NONE'), 'dm');
+    has(res, ['GLib.file_test(cached_path', "prev_key === 'fallback'", 'PATH_CACHE.has(cache_key)',
+        "typeof cached === 'number'", 'found ?? icon_rev', 'ICON_THEME_GEN += 1;', '`named:${ICON_THEME_GEN}:',
+        'ICON_THEME.rescan_if_needed()', '!has_pixmaps(proxy, is_attn)', 'Boolean(proxy.icon_theme_path)'], 'res');
+    assert(res.indexOf('prev_key ===') < res.indexOf('find_theme_file(proxy.') && !res.includes('set_bytes.length') &&
+        res.indexOf('!has_pixmaps(proxy, is_attn)') < res.indexOf('has_themed_icon(wanted'), 'res order');
+    has(tip, ['reactive: false', 'visible: false', '350', '[shoal] tooltip-dwell', 'GLib.Source.remove',
+        'scale_factor', '320 * scale', 'getWorkAreaForMonitor'], 'tip');
+    has(drw, ['pan-start-symbolic', 'compute_drawer_state', 'shoal-attention-dot', 'super._onDestroy()',
+        'build_icon_inline_style', 'update_for_actor', 'this._tooltip?.hide(this)'], 'drw');
+    assert(tp.includes('Show Hover Tooltips') && tp.includes('Restore') && ip.includes('Show Attention Dot Badge'), 'prefs');
 }
 
 function verify_installed_layout() {
@@ -197,5 +242,6 @@ const dirs = [];
 walk_repo(REPO_ROOT, js_files, dirs);
 verify_page_rules_and_lint(js_files, dirs);
 verify_boundaries_and_invariants();
+verify_tray_source_invariants();
 verify_installed_layout();
 print(`OK: verified ${js_files.length} JS pages across ${dirs.length} directories against the shape ladder.`);

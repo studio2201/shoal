@@ -7,10 +7,10 @@ import Gtk from 'gi://Gtk';
 
 import { format_rgba, parse_rgba, sync_color_across_suite } from './color.js';
 import { BORDER_PRESETS } from './prefs_pages.js';
-import { make_combo_row, make_spin_row } from './rows.js';
+import { make_combo_row, make_spin_row, make_switch_row } from './rows.js';
 
 const ICON_KEYS = ['icon-size', 'icon-opacity', 'icon-saturation', 'icon-brightness',
-    'icon-contrast', 'attention-color-rgba'];
+    'icon-contrast', 'attention-color-rgba', 'show-attention-badge'];
 
 function preset_index(color) {
     return BORDER_PRESETS.findIndex(([, c]) => format_rgba(parse_rgba(c)) === color);
@@ -114,9 +114,15 @@ function add_color_group(page, settings) {
     });
     sync_row.add_suffix(sync_btn);
     sync_row.activatable_widget = sync_btn;
-    for (const r of [color_row, preset_row, sync_row]) group.add(r);
+    const [badge_row, badge_sw] = make_switch_row(
+        'Show Attention Dot Badge',
+        'Display a static accent dot on indicators and the collapsed drawer when an app needs attention',
+        settings.show_attention_badge(),
+        (v) => settings.set_show_attention_badge(v),
+    );
+    for (const r of [badge_row, color_row, preset_row, sync_row]) group.add(r);
     page.add(group);
-    return { color_btn, preset_combo };
+    return { badge_sw, color_btn, preset_combo };
 }
 
 function sync_icons_state(settings, widgets) {
@@ -132,6 +138,9 @@ function sync_icons_state(settings, widgets) {
     if (widgets.bri_spin.get_value_as_int() !== bri_pct) widgets.bri_spin.set_value(bri_pct);
     const con_pct = Math.round(settings.icon_contrast() * 100);
     if (widgets.con_spin.get_value_as_int() !== con_pct) widgets.con_spin.set_value(con_pct);
+    if (widgets.badge_sw.active !== settings.show_attention_badge()) {
+        widgets.badge_sw.active = settings.show_attention_badge();
+    }
     const next_color = settings.attention_color_rgba();
     const next_rgba = new Gdk.RGBA();
     if (next_rgba.parse(next_color) && !widgets.color_btn.get_rgba().equal(next_rgba)) {

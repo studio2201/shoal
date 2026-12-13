@@ -3,15 +3,16 @@
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import { append_loading_menu_item, append_prefs_menu_item, populate_menu_children } from './menu_builder.js';
+import { append_loading_menu_item, append_shoal_menu_items, populate_menu_children } from './menu_builder.js';
 
 export class DBusMenuClient {
-    constructor(bus_name, menu_path, popup_menu, extension, settings) {
+    constructor(bus_name, menu_path, popup_menu, extension, settings, drawer_key = '') {
         this.bus_name = bus_name;
         this.menu_path = menu_path;
         this.popup_menu = popup_menu;
         this.extension = extension;
         this.settings = settings;
+        this.drawer_key = drawer_key;
         this.cancellable = new Gio.Cancellable();
         this._sub_ids = [];
         this._reload_timer = 0;
@@ -205,9 +206,7 @@ export class DBusMenuClient {
             count = 1;
         }
 
-        if (this.settings?.show_settings_in_menu()) {
-            append_prefs_menu_item(this.popup_menu, this.extension, count > 0);
-        }
+        append_shoal_menu_items(this.popup_menu, this.extension, this.settings, this.drawer_key, count > 0);
     }
 
     destroy() {

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Icon theme lookup cache, FNV-1a pixmap hashing, and St.ImageContent icon resolver.
 
+import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 import { argb32_to_rgba, select_best_pixmap } from '../../core/tray/dbus_specs.js';
 import { has_pixmaps, resolve_pixmaps } from '../../core/tray/sni_properties.js';
+import { compute_effect_params } from '../../core/ui/icon_style.js';
 
 const ICON_EXTS = Object.freeze(['', '.svg', '.png', '.xpm']);
 const ICON_SUBDIRS = Object.freeze([
@@ -136,4 +138,33 @@ export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
 
     if (prev_key === 'fallback') return null;
     return { key: 'fallback', icon_name: 'application-x-executable-symbolic' };
+}
+
+export function sync_icon_effect(actor, current_fx, name, active, make_fx, apply_fx) {
+    if (active) {
+        const fx = current_fx || make_fx();
+        if (!current_fx) actor.add_effect_with_name(name, fx);
+        apply_fx(fx);
+        return fx;
+    }
+    if (current_fx) actor.remove_effect_by_name(name);
+    return null;
+}
+
+export function apply_icon_effects(actor, fx_state, settings) {
+    const fx = compute_effect_params(
+        settings.icon_saturation(), settings.icon_brightness(), settings.icon_contrast(),
+    );
+    fx_state.desat = sync_icon_effect(
+        actor, fx_state.desat, 'shoal-desaturate', fx.has_desaturate,
+        () => new Clutter.DesaturateEffect({ factor: fx.desaturate }), (e) => e.set_factor(fx.desaturate),
+    );
+    fx_state.bc = sync_icon_effect(
+        actor, fx_state.bc, 'shoal-bc', fx.has_brightness_contrast,
+        () => new Clutter.BrightnessContrastEffect(),
+        (e) => {
+            e.set_brightness(fx.brightness);
+            e.set_contrast(fx.contrast);
+        },
+    );
 }

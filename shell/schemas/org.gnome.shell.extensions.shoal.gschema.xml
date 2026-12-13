@@ -66,5 +66,20 @@
       <summary>Attention indicator accent color (RGBA or hex)</summary>
       <description>CSS color applied to top-bar indicators in NeedsAttention state and synced across Studio 2201 extensions.</description>
     </key>
+    <key name="hidden-apps" type="as">
+      <default>[]</default>
+      <summary>App IDs collapsed into the inline tray drawer</summary>
+      <description>Normalized application keys hidden from the main top bar into the expandable Shoal tray drawer.</description>
+    </key>
+    <key name="show-tooltips" type="b">
+      <default>true</default>
+      <summary>Show hover tooltips over tray indicators</summary>
+      <description>Displays a floating tooltip with the application title and StatusNotifier description after a brief hover dwell.</description>
+    </key>
+    <key name="show-attention-badge" type="b">
+      <default>true</default>
+      <summary>Show attention accent dot badge on indicators</summary>
+      <description>Displays a static accent dot badge on indicators and the collapsed tray drawer when an app needs attention.</description>
+    </key>
   </schema>
 </schemalist>

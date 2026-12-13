@@ -36,6 +36,31 @@ export function append_prefs_menu_item(popup_menu, extension, add_separator = fa
     popup_menu.addMenuItem(prefs_item);
 }
 
+export function append_drawer_menu_item(popup_menu, settings, drawer_key, add_separator = false) {
+    if (!popup_menu || !settings || !drawer_key) return false;
+    if (add_separator) {
+        popup_menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+    }
+    const is_hidden = settings.is_app_hidden(drawer_key);
+    const label = is_hidden ? 'Show on Top Bar' : 'Hide in Tray Drawer';
+    const item = new PopupMenu.PopupMenuItem(label);
+    item.connect('activate', () => {
+        settings.set_app_hidden(drawer_key, !settings.is_app_hidden(drawer_key));
+    });
+    popup_menu.addMenuItem(item);
+    return true;
+}
+
+export function append_shoal_menu_items(popup_menu, extension, settings, drawer_key, has_items = false) {
+    let sep = Boolean(has_items);
+    if (drawer_key && append_drawer_menu_item(popup_menu, settings, drawer_key, sep)) {
+        sep = false;
+    }
+    if (settings?.show_settings_in_menu()) {
+        append_prefs_menu_item(popup_menu, extension, sep);
+    }
+}
+
 function append_submenu_node(target_menu, info, sub_nodes, count, depth, handlers) {
     const sub_item = new PopupMenu.PopupSubMenuMenuItem(info.label || 'Submenu');
     sub_item.setSensitive(info.enabled);
@@ -127,6 +152,13 @@ export function close_submenu_descendants(open_submenus, menu, detach_self = fal
         owner = cur;
         cur = next;
     }
+}
+
+export function close_all_submenus(open_submenus) {
+    for (const sub of Array.from(open_submenus.values())) {
+        if (sub.isOpen) sub.close({ animate: false });
+    }
+    open_submenus.clear();
 }
 
 export function track_open_submenu(open_submenus, tracked, submenu) {

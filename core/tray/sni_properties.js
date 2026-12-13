@@ -82,6 +82,7 @@ export function create_initial_item_state() {
         _icon_pixmap_v: null,
         _attention_icon_pixmap_v: null,
         tooltip_title: '',
+        tooltip_body: '',
     };
 }
 
@@ -111,6 +112,9 @@ export function apply_sni_properties(target, props, bus_name = '', partial = fal
         const tt = unpack_variant(dict.ToolTip);
         target.tooltip_title = Array.isArray(tt) && tt.length >= 3 && typeof tt[2] === 'string'
             ? tt[2]
+            : '';
+        target.tooltip_body = Array.isArray(tt) && tt.length >= 4 && typeof tt[3] === 'string'
+            ? tt[3]
             : '';
     }
     return target;

@@ -22,3 +22,31 @@
 .shoal-legacy-tray-icon {
     padding: 0px 2px;
 }
+
+.shoal-attention-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    margin: 1px;
+}
+
+.shoal-tooltip {
+    background-color: rgba(30, 30, 30, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    padding: 6px 10px;
+    spacing: 2px;
+    max-width: 320px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.shoal-tooltip-title {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 0.95em;
+}
+
+.shoal-tooltip-body {
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 0.85em;
+}

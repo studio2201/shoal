@@ -7,9 +7,12 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { resolve_panel_box_name } from '../../core/ui/icon_style.js';
 import { ExtensionSettings } from '../../core/ui/settings/gsettings.js';
+import { TrayDrawer, place_panel_container } from '../ui/tray_drawer.js';
+import { TrayTooltip } from '../ui/tray_tooltip.js';
 import { clear_icon_path_cache } from './icon_resolver.js';
 import { ItemProxy } from './item_proxy.js';
 import { LegacyTray } from './legacy_tray.js';
+import { disconnect_signal } from './menu_builder.js';
 import { ShoalPanelIcon } from './panel_icon.js';
 import { WatcherBus } from './watcher_bus.js';
 
@@ -21,8 +24,7 @@ export class TrayWatcher {
         this._signals = [];
         this._items = new Map();
         this._owner_keys = new Map();
-        this._current_style = null;
-        this._current_theme = null;
+        this._current_style = this._current_theme = null;
         this._loading_theme = false;
 
         this.load_theme();
@@ -41,6 +43,11 @@ export class TrayWatcher {
             if (next_scale !== this._scale_factor) this._scale_factor = next_scale;
             this._refresh_all_icons();
         })]);
+
+        this.tooltip = new TrayTooltip(this.settings);
+        this.drawer = new TrayDrawer(
+            this.settings, () => this._sync_drawer_icons(), () => this._drawer_items(), this.tooltip,
+        );
         this.legacy_tray = new LegacyTray(this.settings, this.extension);
         this.bus = new WatcherBus(
             (bus_name, obj_path, owner) => this._register_item(bus_name, obj_path, owner),
@@ -83,8 +90,29 @@ export class TrayWatcher {
         } finally {
             this._loading_theme = was_loading;
         }
-        this._current_style = null;
-        this._current_theme = null;
+        this._current_style = this._current_theme = null;
+    }
+
+    _drawer_items() {
+        return Array.from(this._items.values(), ({ proxy, icon }) => ({
+            status: proxy.status, drawer_key: icon.get_drawer_key(),
+            id: proxy.id, title: proxy.title, bus_name: proxy.bus_name,
+        }));
+    }
+
+    _on_item_updated(key) {
+        const entry = this._items.get(key);
+        if (!entry) return;
+        entry.icon.sync_from_proxy();
+        this.drawer?.sync();
+    }
+
+    _sync_drawer_icons(refresh_menus = false) {
+        for (const entry of this._items.values()) {
+            entry.icon.sync_visibility();
+            if (refresh_menus) entry.icon._sync_dbus_menu();
+        }
+        this.drawer?.sync();
     }
 
     _register_item(bus_name, obj_path, owner = null) {
@@ -103,15 +131,15 @@ export class TrayWatcher {
             this._owner_keys.delete(owner_key);
         }
         const proxy = new ItemProxy(
-            bus_name, obj_path,
-            () => this._items.get(key)?.icon?.sync_from_proxy(),
-            () => this._unregister_item(key),
+            bus_name, obj_path, () => this._on_item_updated(key), () => this._unregister_item(key),
         );
-        const icon = new ShoalPanelIcon(proxy, this.settings, this.extension);
+        const icon = new ShoalPanelIcon(
+            proxy, this.settings, this.extension, { tooltip: this.tooltip, drawer: this.drawer },
+        );
         const role = `shoal-sni-${key}`;
         const pos = resolve_panel_box_name(this.settings.tray_pos());
         try {
-            Main.panel.addToStatusArea(role, icon, this.settings.tray_order() + this._items.size, pos);
+            Main.panel.addToStatusArea(role, icon, this.settings.tray_order() + this._items.size + 1, pos);
         } catch (err) {
             console.warn('[shoal] Panel addToStatusArea failed:', role, err);
             icon.destroy();
@@ -138,6 +166,7 @@ export class TrayWatcher {
         );
         this._items.set(key, { proxy, icon, watch_id, owner_key });
         if (owner_key) this._owner_keys.set(owner_key, key);
+        this.drawer?.sync();
         this.bus?.emit_signal('StatusNotifierItemRegistered', new GLib.Variant('(s)', [key]));
         this.bus?.emit_items_changed();
     }
@@ -152,22 +181,23 @@ export class TrayWatcher {
         if (entry.watch_id) {
             try {
                 Gio.bus_unwatch_name(entry.watch_id);
-            } catch (err) {
-                console.debug('[shoal] bus_unwatch_name failed:', key, err);
-            }
+            } catch (_e) { /* bus watch already removed */ }
         }
         try {
             entry.icon.destroy();
-        } catch (err) {
-            console.warn('[shoal] PanelIcon destroy failed:', key, err);
-        }
-        try {
             entry.proxy.destroy();
         } catch (err) {
-            console.warn('[shoal] ItemProxy destroy failed:', key, err);
+            console.warn('[shoal] Item teardown failed:', key, err);
         }
+        this.drawer?.sync();
         this.bus?.emit_signal('StatusNotifierItemUnregistered', new GLib.Variant('(s)', [key]));
         this.bus?.emit_items_changed();
+    }
+
+    _each_icon(icon_fn, legacy_fn, sync_drawer = false) {
+        for (const entry of this._items.values()) entry.icon[icon_fn]();
+        if (legacy_fn) this.legacy_tray?.[legacy_fn]();
+        if (sync_drawer) this.drawer?.sync();
     }
 
     _bind_settings() {
@@ -176,79 +206,50 @@ export class TrayWatcher {
             for (const k of keys) this._signals.push([st, st.connect(`changed::${k}`, fn)]);
         };
         bind_keys(['tray-pos', 'tray-order'], () => this._relayout_icons());
-        bind_keys(['icon-size'], () => this._refresh_icon_sizes());
+        bind_keys(['icon-size'], () => this._each_icon('sync_icon_size', 'refresh_style', true));
         bind_keys([
-            'compact-mode', 'icon-opacity', 'icon-saturation',
-            'icon-brightness', 'icon-contrast', 'attention-color-rgba',
-        ], () => this._refresh_visual_styles());
-        bind_keys(['show-settings-in-menu'], () => this._refresh_menus());
+            'compact-mode', 'icon-opacity', 'icon-saturation', 'icon-brightness',
+            'icon-contrast', 'attention-color-rgba', 'show-attention-badge',
+        ], () => this._each_icon('apply_visual_style', 'refresh_style', true));
+        bind_keys(['show-settings-in-menu'], () => this._each_icon('_sync_dbus_menu', 'refresh_menus'));
         bind_keys(['legacy-tray-enabled'], () => this.legacy_tray?.sync_enabled());
+        bind_keys(['show-tooltips'], () => this.tooltip?.sync_setting());
+        bind_keys(['hidden-apps'], () => this._sync_drawer_icons(true));
     }
 
     _relayout_icons() {
+        this.tooltip?.hide();
         const pos = resolve_panel_box_name(this.settings.tray_pos());
         const target = Main.panel[`_${pos}Box`];
         let idx = this.settings.tray_order();
         if (target) {
+            if (this.drawer) idx = this.drawer.relayout(target, idx);
             for (const entry of this._items.values()) {
-                const container = entry.icon.container;
-                const parent = container.get_parent();
-                if (parent === target) {
-                    const bounded = Math.min(idx, Math.max(0, target.get_n_children() - 1));
-                    target.set_child_at_index(container, bounded);
-                } else if (parent) {
-                    parent.remove_child(container);
-                    target.insert_child_at_index(container, Math.min(idx, target.get_n_children()));
-                }
+                place_panel_container(target, entry.icon.container, idx);
                 idx += 1;
             }
         }
         this.legacy_tray?.relayout_icons(idx);
     }
 
-    _refresh_icon_sizes() {
-        for (const entry of this._items.values()) entry.icon.sync_icon_size();
-        this.legacy_tray?.refresh_style();
-    }
-
-    _refresh_visual_styles() {
-        for (const entry of this._items.values()) entry.icon.apply_visual_style();
-        this.legacy_tray?.refresh_style();
-    }
-
-    _refresh_menus() {
-        for (const entry of this._items.values()) entry.icon._sync_dbus_menu();
-        this.legacy_tray?.refresh_menus();
-    }
-
     _refresh_all_icons() {
-        for (const entry of this._items.values()) entry.icon.sync_from_proxy();
-        this.legacy_tray?.refresh_style();
+        this._each_icon('sync_from_proxy', 'refresh_style', true);
     }
 
     destroy() {
-        for (const [obj, sig] of this._signals) {
-            try {
-                obj.disconnect(sig);
-            } catch (err) {
-                console.debug('[shoal] TrayWatcher signal disconnect failed:', err);
-            }
-        }
+        for (const [obj, sig] of this._signals) disconnect_signal(obj, sig);
         this._signals.length = 0;
-        if (this.bus) {
-            this.bus.destroy();
-            this.bus = null;
-        }
+        this.bus?.destroy();
+        this.bus = null;
         for (const key of Array.from(this._items.keys())) this._unregister_item(key);
         this._owner_keys.clear();
-        if (this.legacy_tray) {
-            this.legacy_tray.destroy();
-            this.legacy_tray = null;
-        }
+        this.drawer?.destroy();
+        this.tooltip?.destroy();
+        this.legacy_tray?.destroy();
+        this.drawer = this.tooltip = this.legacy_tray = null;
         clear_icon_path_cache();
         this.unload_theme();
         this.settings?.destroy();
-        this.settings = null;
-        this.ext_settings = null;
+        this.settings = this.ext_settings = null;
     }
 }

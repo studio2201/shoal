@@ -12,6 +12,8 @@ const BOOL_KEYS = Object.freeze([
     'legacy-tray-enabled',
     'scroll-enabled',
     'show-settings-in-menu',
+    'show-tooltips',
+    'show-attention-badge',
 ]);
 
 const UINT_BOUNDS = Object.freeze({
@@ -133,6 +135,47 @@ export class ExtensionSettings {
         }
     }
 
+    _normalize_apps(list) {
+        const seen = new Set();
+        const out = [];
+        for (const raw of Array.isArray(list) ? list : []) {
+            const key = String(raw || '').trim().toLowerCase();
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            out.push(key);
+        }
+        return out;
+    }
+
+    hidden_apps() {
+        if (!this._cache.has('hidden-apps')) {
+            this._cache.set('hidden-apps', this._normalize_apps(this.ext.get_strv('hidden-apps')));
+        }
+        return this._cache.get('hidden-apps').slice();
+    }
+
+    set_hidden_apps(list) {
+        const next = this._normalize_apps(list);
+        const cur = this.hidden_apps();
+        if (next.length === cur.length && next.every((v, i) => v === cur[i])) return;
+        this.ext.set_strv('hidden-apps', next);
+    }
+
+    is_app_hidden(key) {
+        const norm = String(key || '').trim().toLowerCase();
+        return Boolean(norm) && this.hidden_apps().includes(norm);
+    }
+
+    set_app_hidden(key, hidden) {
+        const norm = String(key || '').trim().toLowerCase();
+        if (!norm) return;
+        const cur = this.hidden_apps();
+        const next = hidden
+            ? (cur.includes(norm) ? cur : [...cur, norm])
+            : cur.filter((item) => item !== norm);
+        this.set_hidden_apps(next);
+    }
+
     reset_defaults() {
         this.ext.delay();
         try {
@@ -148,6 +191,9 @@ export class ExtensionSettings {
             this.set_middle_click_action('secondary-activate');
             this.set_scroll_enabled(true);
             this.set_show_settings_in_menu(true);
+            this.set_show_tooltips(true);
+            this.set_show_attention_badge(true);
+            this.set_hidden_apps([]);
             this.set_attention_color_rgba(DEFAULT_ATTENTION_COLOR);
         } finally {
             this.ext.apply();
