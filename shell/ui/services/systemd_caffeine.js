@@ -156,10 +156,10 @@ export class CaffeineIndicator {
     sync_visibility(animate = false) { this._btn.sync_visibility(animate); }
     apply_visual_style() { this._btn.apply_visual_style(); }
 
-    _make_summary(awake) {
-        return awake
-            ? { needs_attention: true, title: 'Caffeine · Awake', body: 'Keeping display & system awake' }
-            : { needs_attention: false, title: 'Caffeine · Inactive', body: 'Click to keep display & system awake' };
+    _make_summary(awake, timed = false) {
+        if (!awake) return { needs_attention: false, title: 'Caffeine · Inactive', body: 'Click to keep system awake' };
+        return timed ? { needs_attention: true, title: 'Caffeine · Awake (1h)', body: 'Keeping awake for 1 hour' }
+            : { needs_attention: true, title: 'Caffeine · Awake', body: 'Keeping display & system awake' };
     }
 
     _uninhibit_cookie(cookie) {
@@ -212,6 +212,7 @@ export class CaffeineIndicator {
     _awake_for_hour() {
         if (this._destroyed || !this._btn.active) return;
         if (!this._awake) this._toggle_awake();
+        this._btn.set_summary(this._make_summary(true, true));
         this._btn.schedule_poll(3600000, () => (this._awake ? this._toggle_awake() : null));
     }
     _rebuild_menu(menu) {

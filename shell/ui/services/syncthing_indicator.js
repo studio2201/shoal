@@ -55,7 +55,6 @@ export class SyncthingIndicator {
             on_menu_open: (menu) => this._rebuild_menu(menu),
         }, extras);
     }
-
     get active() { return this._btn.active; }
     get container() { return this._btn.container; }
     get button_actor() { return this._btn.button_actor; }
@@ -65,7 +64,6 @@ export class SyncthingIndicator {
     sync_enabled() { this._btn.sync_enabled(); }
     sync_visibility(animate = false) { this._btn.sync_visibility(animate); }
     apply_visual_style() { this._btn.apply_visual_style(); }
-
     _schedule_poll(delay_ms) {
         this._btn.schedule_poll(delay_ms, (cancel) => {
             if (!this._config || this._btn.summary.state === 'offline') this._load_config_and_poll();
@@ -178,6 +176,8 @@ export class SyncthingIndicator {
         ]);
         if (cancel.is_cancelled() || this._destroyed || !this._btn.active) return;
         const online = conn !== null;
+        const devs = Object.values(conn?.connections || {});
+        if (online && devs.length > 0) this._paused = devs.every((d) => Boolean(d?.paused));
         const tot = online ? stc.extract_syncthing_total_bytes(conn) : null;
         const xfer = this._prev_total_bytes !== null && tot !== null && (tot - this._prev_total_bytes) >= 2048;
         this._prev_total_bytes = online ? tot : null;

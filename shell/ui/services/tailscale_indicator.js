@@ -109,7 +109,11 @@ export class OpenClawIndicator extends WrappedIndicator {
     _start() {
         this._session = new Soup.Session({ timeout: 5 });
         const actor = this._btn.button_actor;
-        if (actor) this._ui = create_openclaw_popover(actor, () => this._submit_entry(), () => this._open_dashboard());
+        if (actor) {
+            this._ui = create_openclaw_popover(actor, () => this._submit_entry(), () => this._open_dashboard());
+            this._ui.pop.connect('open-state-changed',
+                (_m, o) => (o && !this._destroyed ? this._ui?.entry?.grab_key_focus() : null));
+        }
         try {
             this._ws_mon = Gio.File.new_for_path(oc_path('workspace')).monitor_directory(Gio.FileMonitorFlags.NONE, null);
             this._ws_mon_id = this._ws_mon.connect('changed', (_m, file) => {
@@ -140,7 +144,6 @@ export class OpenClawIndicator extends WrappedIndicator {
         this._btn.button_actor?.menu?.close();
         this._sync_popover();
         this._ui.pop.toggle();
-        if (this._ui.pop.isOpen) global.stage.set_key_focus(this._ui.entry);
     }
     _sync_popover() { if (!this._destroyed) sync_openclaw_popover(this._ui, this._btn.summary, state_dot(this._btn.summary)); }
     async _submit_entry() {
