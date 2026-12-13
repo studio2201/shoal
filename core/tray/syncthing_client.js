@@ -17,45 +17,34 @@ function read_attr(attrs, name) {
     const match = attrs.match(re);
     return decode_xml_entities((match?.[1] ?? match?.[2] ?? '').trim());
 }
-
 function normalize_gui_address(raw_addr) {
     const clean = decode_xml_entities(String(raw_addr || '')).trim();
     if (!clean || clean.startsWith('/') || clean.startsWith('unix://')) return null;
-    let host = '';
-    let port_str = '';
+    let [host, port_str] = ['', ''];
     if (clean.startsWith('[')) {
         const idx = clean.indexOf(']:');
         if (idx < 0) return null;
-        host = clean.slice(0, idx + 1);
-        port_str = clean.slice(idx + 2);
+        [host, port_str] = [clean.slice(0, idx + 1), clean.slice(idx + 2)];
     } else {
         const idx = clean.lastIndexOf(':');
         if (idx <= 0) return null;
-        host = clean.slice(0, idx);
-        port_str = clean.slice(idx + 1);
+        [host, port_str] = [clean.slice(0, idx), clean.slice(idx + 1)];
     }
     if (!/^\d{1,5}$/.test(port_str)) return null;
     const port = Number(port_str);
     if (port < 1 || port > 65535) return null;
     const norm_host = host === '0.0.0.0' || host === '[::]' ? '127.0.0.1' : host;
-    const bare = norm_host.startsWith('[') && norm_host.endsWith(']')
-        ? norm_host.slice(1, -1)
-        : norm_host;
+    const bare = norm_host.startsWith('[') && norm_host.endsWith(']') ? norm_host.slice(1, -1) : norm_host;
     const lower = bare.toLowerCase();
     const is_loopback = lower === 'localhost' || lower === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(lower);
     return { address: `${norm_host}:${port}`, is_loopback };
 }
-
 function parse_folders(xml_text) {
-    const folders = [];
-    const seen = new Set();
-    const re = /<folder\b([^>]*)>/gi;
+    const [folders, seen, re] = [[], new Set(), /<folder\b([^>]*)>/gi];
     let match;
     while ((match = re.exec(xml_text)) !== null) {
         const attrs = match[1];
-        const id = read_attr(attrs, 'id');
-        const label = read_attr(attrs, 'label');
-        const path = read_attr(attrs, 'path');
+        const [id, label, path] = [read_attr(attrs, 'id'), read_attr(attrs, 'label'), read_attr(attrs, 'path')];
         if (!id && !path) continue;
         const key = `${id}\0${path}`;
         if (seen.has(key)) continue;
@@ -174,15 +163,18 @@ export function summarize_syncthing_state(
     };
 }
 
-export function parse_openclaw_health(raw_text) {
+function parse_json_obj(raw_text) {
     if (typeof raw_text !== 'string' || !raw_text.trim()) return null;
-    let raw = null;
     try {
-        raw = JSON.parse(raw_text);
+        const raw = JSON.parse(raw_text);
+        return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
     } catch (_err) {
         return null;
     }
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+}
+export function parse_openclaw_health(raw_text) {
+    const raw = parse_json_obj(raw_text);
+    if (!raw) return null;
     const norm_st = (v) => {
         const s = typeof v === 'string' ? v.trim().toLowerCase() : '';
         return s === 'critical' || s === 'warn' ? s : 'ok';
@@ -192,45 +184,54 @@ export function parse_openclaw_health(raw_text) {
     for (const entry of Array.isArray(raw.checks) ? raw.checks.slice(0, 12) : []) {
         if (!entry || typeof entry !== 'object') continue;
         const name = str(entry.name);
-        if (!name) continue;
-        checks.push({ name, status: norm_st(entry.status), detail: str(entry.detail) });
+        if (name) checks.push({ name, status: norm_st(entry.status), detail: str(entry.detail) });
     }
-    return {
-        status: norm_st(raw.status),
-        updated_at: str(raw.updated_at),
-        model: str(raw.model),
-        summary: str(raw.summary),
-        checks,
-    };
+    return { status: norm_st(raw.status), updated_at: str(raw.updated_at),
+        model: str(raw.model), summary: str(raw.summary), checks };
 }
-
-export function summarize_openclaw_state(gateway_up, health = null) {
-    const model = health?.model || '';
-    const updated_at = health?.updated_at || '';
-    if (!gateway_up) {
-        return {
-            state: 'offline', needs_attention: true,
-            title: 'OpenClaw · Offline',
-            body: 'Gateway not running on 127.0.0.1:18789',
-            model, updated_at, checks: [],
-        };
+export function parse_openclaw_notifications(raw_text) {
+    const raw = parse_json_obj(raw_text);
+    if (!raw) return null;
+    const str = (v) => (typeof v === 'string' ? v.trim() : '');
+    const unread = Math.max(0, Math.floor(Number(raw.unread) || 0));
+    const items = [];
+    for (const entry of Array.isArray(raw.items) ? raw.items.slice(0, 12) : []) {
+        if (!entry || typeof entry !== 'object') continue;
+        const [title, body] = [str(entry.title), str(entry.body)];
+        if (!title && !body) continue;
+        items.push({ id: str(entry.id), ts: str(entry.ts), kind: str(entry.kind) || 'chat',
+            title: title || 'OpenClaw', body, session_key: str(entry.session_key) });
     }
-    const st = health?.status === 'critical' || health?.status === 'warn'
-        ? health.status
-        : (health ? 'ok' : 'online');
-    const title_map = {
-        critical: 'OpenClaw · Critical',
-        warn: 'OpenClaw · Warning',
-        ok: 'OpenClaw · Healthy',
-        online: 'OpenClaw · Online',
-    };
-    return {
-        state: st,
-        needs_attention: st === 'warn' || st === 'critical',
-        title: title_map[st],
-        body: health?.summary || 'Gateway live on 127.0.0.1:18789',
-        model,
-        updated_at,
-        checks: health?.checks || [],
-    };
+    return { unread, updated_at: str(raw.updated_at), items };
+}
+export function summarize_openclaw_state(gateway_up, health = null, notif = null) {
+    const [model, updated_at] = [health?.model || '', notif?.updated_at || health?.updated_at || ''];
+    const [unread, notifications] = [notif?.unread || 0, notif?.items || []];
+    if (!gateway_up) {
+        return { state: 'offline', needs_attention: true, unread, notifications, title: 'OpenClaw · Offline',
+            body: 'Gateway not running on 127.0.0.1:18789', model, updated_at, checks: [] };
+    }
+    const st = health?.status === 'critical' || health?.status === 'warn' ? health.status : (health ? 'ok' : 'online');
+    const title_map = { critical: 'OpenClaw · Critical', warn: 'OpenClaw · Warning',
+        ok: 'OpenClaw · Healthy', online: 'OpenClaw · Online' };
+    const top = notifications[0] ?? null;
+    const notif_body = top ? (top.body ? `${top.title}: ${top.body}` : top.title) : '';
+    const title = unread > 0 && st !== 'critical'
+        ? (unread === 1 ? 'OpenClaw · 1 Notification' : `OpenClaw · ${unread} Notifications`)
+        : title_map[st];
+    const body = unread > 0 ? (notif_body || health?.summary || 'New OpenClaw notification')
+        : (health?.summary || 'Gateway live on 127.0.0.1:18789');
+    return { state: st, needs_attention: st === 'warn' || st === 'critical' || unread > 0, unread, notifications,
+        title, body, model, updated_at, checks: health?.checks || [] };
+}
+export function resolve_openclaw_dashboard_url(raw_text, fallback = 'http://127.0.0.1:18789/') {
+    const gw = parse_json_obj(raw_text)?.gateway;
+    if (!gw || typeof gw !== 'object') return fallback;
+    const p = Number(gw.port);
+    const port = Number.isInteger(p) && p >= 1 && p <= 65535 ? p : 18789;
+    const raw_orig = typeof gw.publicOrigin === 'string' ? gw.publicOrigin.trim().replace(/\/+$/, '') : '';
+    const origin = /^https?:\/\/[^/\s]+$/i.test(raw_orig) ? raw_orig : `http://127.0.0.1:${port}`;
+    const raw_bp = typeof gw.controlUi?.basePath === 'string' ? gw.controlUi.basePath.trim() : '';
+    const clean_bp = raw_bp.replace(/^\/+|\/+$/g, '');
+    return `${origin}/${clean_bp}`;
 }

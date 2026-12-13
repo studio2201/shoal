@@ -26,14 +26,14 @@ Derived from [Ubuntu AppIndicator and KStatusNotifierItem Support](https://githu
 | **Native `com.canonical.dbusmenu`** | **Built-in** | Renders nested submenus, checkmarks, radio items, separators, and menu icons inside native GNOME Shell `PopupMenu` widgets, plus an optional **Shoal Settings & About…** shortcut. |
 | **Real-Time Clutter Shader Effects** | **Configurable** | Harmonize colorful third-party tray icons with your GNOME top bar using GPU-accelerated desaturation (`0–100%`), brightness, contrast, and opacity. |
 | **Slide-Out Inline Tray Drawer & Clock Spacer** | **Configurable** | Collapse secondary icons behind an animated `>` / `<` chevron drawer that slides outward by panel side and mirrors its width next to the GNOME clock to keep the clock centered. |
-| **8 Optional Services &amp; Kelp Tray Integration** | **Opt-In** | Enable zero-subprocess indicators for **Syncthing**, **GNOME OS Updates &amp; Sysexts (`sysupdate1`)**, **Tailscale VPN**, **Podman Containers**, **Systemd Units**, **Caffeine Keep-Awake**, and **OpenClaw System Health** (`127.0.0.1:18789`), or **integrate Kelp** into Shoal's tray &amp; drawer. |
+| **8 Optional Services &amp; Kelp Tray Integration** | **Opt-In** | Enable zero-subprocess indicators for **Syncthing**, **GNOME OS Updates &amp; Sysexts (`sysupdate1`)**, **Tailscale VPN**, **Podman Containers**, **Systemd Units**, **Caffeine Keep-Awake**, and **OpenClaw System Health &amp; Real-Time Notifications** (with desktop alerts &amp; mark-as-read), or **integrate Kelp** into Shoal's tray &amp; drawer. |
 | **Mouse-Wheel & Middle-Click Actions** | **Active** | Scroll over tray icons to adjust volume/zoom (`Scroll(delta, orientation)`), left-click to activate (`Activate(x, y)`), and middle-click to trigger `SecondaryActivate(x, y)`. |
 
 ---
 
 ## Quick Install
 
-Download `shoal@studio2201.github.io.shell-extension.zip` from [**GitHub Releases (`v1.11.0`)**](https://github.com/studio2201/shoal/releases/latest):
+Download `shoal@studio2201.github.io.shell-extension.zip` from [**GitHub Releases (`v1.11.1`)**](https://github.com/studio2201/shoal/releases/latest):
 
 ```bash
 gnome-extensions install --force shoal@studio2201.github.io.shell-extension.zip
@@ -55,7 +55,7 @@ gnome-extensions prefs shoal@studio2201.github.io
 | **1. Tray & Panel** | Top Bar Position (`Right Box — Near Quick Settings`, `Center Box — Near Clock`, `Left Box — Near Activities`), Top Bar Order Index (`0–10`), Inline Tray Drawer hidden-item management & Reset Hidden Items, Hover Tooltips toggle, Compact Indicator Spacing toggle, Legacy XWayland System Tray (`Shell.TrayManager`) toggle, Middle-Click Action, Scroll Wheel Forwarding toggle, and **Reset to Shoal Defaults**. |
 | **2. Services** | Individual opt-in switches (`off` by default) for **Syncthing**, **GNOME OS Updates & Sysexts**, **Tailscale VPN**, **Podman Containers**, **Systemd Service Monitor** (with custom unit list), **Caffeine Keep-Awake**, **OpenClaw System Health**, and **Integrate Kelp into Shoal Tray**. |
 | **3. Icons & Effects** | Icon Size Override (`0 = Auto`, `16–48 px`), Icon Opacity (`64–255`), Desaturation Toward Monochrome (`0–100%`), Icon Brightness Shift (`-100%` to `+100%`), Icon Contrast Shift (`-100%` to `+100%`), Attention Dot Badge toggle, Attention Accent Color picker, **Quick Color Presets**, and **Sync Color Across Suite**. |
-| **4. About & Support** | Release version (`v1.11.0`), `GPL-3.0-or-later` license & Ubuntu AppIndicator attribution, **Star Shoal on GitHub**, **Tuition, Not Coffee — Help send my daughter to college**, **Project Website**, and **Report an Issue**. |
+| **4. About & Support** | Release version (`v1.11.1`), `GPL-3.0-or-later` license & Ubuntu AppIndicator attribution, **Star Shoal on GitHub**, **Tuition, Not Coffee — Help send my daughter to college**, **Project Website**, and **Report an Issue**. |
 
 ---
 

@@ -147,7 +147,7 @@ function verify_boundaries_and_invariants() {
         'Derived from Ubuntu AppIndicator Support', 'org.kde.StatusNotifierWatcher',
         'org.freedesktop.StatusNotifierWatcher', '[shoal] sni-refresh', '[shoal] dbusmenu-reload',
         '"51"', '"settings-schema": "org.gnome.shell.extensions.shoal"',
-        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.11.0', '"name": "Studio 2201: Shoal (System Tray)"',
+        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.11.1', '"name": "Studio 2201: Shoal (System Tray)"',
         'Sync Color Across Suite', 'sync_color_across_suite', 'BORDER_PRESETS',
         'this.unload_theme()', 'load_stylesheet(file)', 'Support &amp; Community',
         'NewMenu', 'NewIconThemePath', 'MAX_PATH_CACHE = 128', 'clear_icon_path_cache()',
@@ -212,8 +212,8 @@ function verify_tray_source_invariants() {
         read('shell/ui/settings/services_page.js').includes('Show Caffeine Keep-Awake Indicator'), 'prefs');
     assert(read('shell/ui/services/service_base.js').includes('this._opts.on_menu_open?.(btn.menu)'), 'srv menu');
     has(read('shell/ui/services/sysupdate_indicator.js'), ['JobRemoved', 'Acquire', 'Install'], 'sysupdate');
-    has(read('shell/ui/services/tailscale_indicator.js'),
-        ['http://127.0.0.1:18789', '/health', 'openclaw-gateway.service'], 'openclaw');
+    has(read('shell/ui/services/tailscale_indicator.js'), ['http://127.0.0.1:18789', '/health',
+        'openclaw-gateway.service', 'notifications.json', 'monitor_directory', 'Mark Notifications Read'], 'openclaw');
     has(read('shell/ui/services/podman_indicator.js'), ['statusArea?.kelp', 'Hide in Tray Drawer'], 'kelp_tray');
     assert(read('shell/icons/shoal-openclaw-symbolic.svg').includes('<svg'), 'openclaw icon');
 }

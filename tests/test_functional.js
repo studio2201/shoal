@@ -14,11 +14,10 @@ import { DEFAULT_WATCHED_UNITS, ExtensionSettings, MIDDLE_CLICK_ACTIONS, TRAY_PO
 import { BORDER_PRESETS, build_about_page } from '../shell/ui/settings/prefs_pages.js';
 import { ItemProxy } from '../shell/tray/item_proxy.js';
 import { WatcherBus } from '../shell/tray/watcher_bus.js';
-
 const REPO_ROOT = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().get_path();
 const SERVICE_PROPS = ['show_syncthing_indicator', 'show_sysupdate_indicator', 'show_tailscale_indicator',
-    'show_podman_indicator', 'show_systemd_indicator', 'show_caffeine_indicator',
-    'show_openclaw_indicator', 'show_kelp_in_tray'];
+    'show_podman_indicator', 'show_systemd_indicator', 'show_caffeine_indicator', 'show_openclaw_indicator',
+    'show_kelp_in_tray'];
 function assert(cond, msg) { if (!cond) throw new Error(`Verification failed: ${msg}`); }
 function rm_tree(path) {
     const f = Gio.File.new_for_path(path);
@@ -160,15 +159,16 @@ function verify_tooltip_and_services() {
         stc.extract_syncthing_total_bytes({ total: { inBytesTotal: 3, outBytesTotal: 4 } }) === 7 &&
         attn.body.includes('disk full') && stc.build_syncthing_url(cfg, '/scan') === 'https://127.0.0.1:8384/scan' &&
         stc.expand_home_path('~/Sync', '/home/a') === '/home/a/Sync' && !stc.parse_syncthing_config('<gui/>'), 'syncthing');
-    const oc = stc.parse_openclaw_health('{"status":"warn","model":"google/gemini-4-neon",' +
-        '"updated_at":"2026","summary":"Auth","checks":[{"name":"Auth","status":"warn","detail":"Login"}]}');
-    const [oc_off, oc_w, oc_c, oc_ok] = [stc.summarize_openclaw_state(false, oc),
-        stc.summarize_openclaw_state(true, oc),
-        stc.summarize_openclaw_state(true, stc.parse_openclaw_health('{"status":"critical","summary":"Down"}')),
-        stc.summarize_openclaw_state(true, null)];
-    assert(oc_off.needs_attention && oc_off.state === 'offline' && oc_w.needs_attention && oc_w.state === 'warn' &&
-        oc_w.checks.length === 1 && oc_c.needs_attention && oc_c.state === 'critical' && !oc_ok.needs_attention &&
-        oc_ok.state === 'online' && !stc.parse_openclaw_health('{bad'), 'openclaw');
+    const oc = stc.parse_openclaw_health('{"status":"ok","summary":"Clean","checks":[{"name":"CPU","status":"ok"}]}');
+    const nf = stc.parse_openclaw_notifications('{"unread":1,"items":[{"id":"1","title":"OpenClaw Message","body":"Hi"}]}');
+    const [oc_off, oc_n, oc_c, oc_ok] = [stc.summarize_openclaw_state(false, oc, null),
+        stc.summarize_openclaw_state(true, oc, nf), stc.summarize_openclaw_state(true, oc, { ...nf, unread: 0 }),
+        stc.summarize_openclaw_state(true, stc.parse_openclaw_health('{"status":"critical"}'), null)];
+    const du = stc.resolve_openclaw_dashboard_url;
+    assert(oc_off.needs_attention && oc_n.needs_attention && oc_n.unread === 1 && !oc_c.needs_attention &&
+        oc_c.state === 'ok' && oc_ok.needs_attention && !stc.parse_openclaw_notifications('{bad') &&
+        du('{"gateway":{"publicOrigin":"https://h.ts.net/","controlUi":{"basePath":"/oc"}}}') === 'https://h.ts.net/oc' &&
+        du('') === 'http://127.0.0.1:18789/', 'openclaw');
     const [r1, r2] = ['HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}',
         'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n1\r\n!\r\n0\r\n\r\n'].map(sp.decode_http_response);
     const [su_up, su_ok] = [sp.summarize_sysupdate_state('47.0', '48.0', ['d']), sp.summarize_sysupdate_state('48.0', '', [])];

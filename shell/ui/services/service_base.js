@@ -111,7 +111,8 @@ export class ServiceButton {
         this._summary = opts.default_summary;
         this._summary_sig = '';
         this._destroyed = false;
-    }    get active() { return Boolean(this._button && !this._destroyed); }
+    }
+    get active() { return Boolean(this._button && !this._destroyed); }
     get container() { return this._button?.container ?? null; }
     get button_actor() { return this._button; }
     get icon_actor() { return this._icon; }
