@@ -92,9 +92,8 @@ export class TailscaleIndicator extends WrappedIndicator {
 export class OpenClawIndicator extends WrappedIndicator {
     constructor(settings, extension, extras = {}) {
         super(settings, extension);
-        this._session = this._ws_mon = this._seen_attn_id = this._ui = null;
+        this._session = this._ws_mon = this._ui = null;
         this._ws_mon_id = 0;
-        this._seeded = this._quiet_mode = false;
         this._btn = new ServiceButton(settings, extension, {
             drawer_key: 'openclaw', area_id: 'shoal-openclaw', title: 'OpenClaw',
             icon_file: 'shoal-openclaw-symbolic.svg', fallback_icon: 'utilities-system-monitor-symbolic',
@@ -132,8 +131,7 @@ export class OpenClawIndicator extends WrappedIndicator {
             Main.panel.menuManager.removeMenu(this._ui.pop);
             this._ui.pop.destroy();
         }
-        this._ui = this._ws_mon = this._session = this._seen_attn_id = null;
-        this._seeded = false;
+        this._ui = this._ws_mon = this._session = null;
     }
     _toggle_popover() {
         if (!this._ui?.pop || this._destroyed) return;
@@ -193,13 +191,6 @@ export class OpenClawIndicator extends WrappedIndicator {
             this._read_oc_json(['workspace', 'health-status.json'], stc.parse_openclaw_health, cancel),
         ]);
         if (cancel.is_cancelled() || this._destroyed || !this._btn.active) return;
-        const top = shell_state?.attention?.[0] ?? null;
-        const urgent = top?.kind === 'approval' || top?.kind === 'error';
-        if (this._seeded && top?.id && top.id !== this._seen_attn_id && (!this._quiet_mode || urgent)) {
-            Main.notify(top.title || 'OpenClaw', top.body || 'Action needed');
-        }
-        if (top?.id) this._seen_attn_id = top.id;
-        this._seeded = true;
         this._btn.set_summary(stc.summarize_openclaw_state(up, shell_state, health));
         this._sync_popover();
         this._btn.schedule_poll(up ? 30000 : 60000, (c) => this._poll(c));
@@ -231,9 +222,6 @@ export class OpenClawIndicator extends WrappedIndicator {
         }
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         add_menu_item(menu, 'Open OpenClaw', () => this._open_dashboard());
-        const q_item = new PopupMenu.PopupSwitchMenuItem('Quiet Mode', this._quiet_mode);
-        q_item.connect('toggled', (_i, val) => (this._quiet_mode = Boolean(val)));
-        menu.addMenuItem(q_item);
         const sys_sub = new PopupMenu.PopupSubMenuMenuItem(`System & Health (${s.degraded ? 'Degraded' : 'OK'})`);
         for (const c of s.checks) {
             const g = c.status === 'critical' ? '✕' : (c.status === 'warn' ? '▲' : '●');
