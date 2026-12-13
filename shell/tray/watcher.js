@@ -5,9 +5,9 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import { resolve_panel_box_name } from '../../core/ui/icon_style.js';
+import { drawer_expands_right, resolve_panel_box_name } from '../../core/ui/icon_style.js';
 import { ExtensionSettings } from '../../core/ui/settings/gsettings.js';
-import { TrayDrawer, place_panel_container } from '../ui/tray_drawer.js';
+import { TrayDrawer, relayout_tray_containers } from '../ui/tray_drawer.js';
 import { TrayTooltip } from '../ui/tray_tooltip.js';
 import { clear_icon_path_cache } from './icon_resolver.js';
 import { ItemProxy } from './item_proxy.js';
@@ -112,7 +112,8 @@ export class TrayWatcher {
             entry.icon.sync_visibility();
             if (refresh_menus) entry.icon._sync_dbus_menu();
         }
-        this.drawer?.sync();
+        if (refresh_menus) this._relayout_icons();
+        else this.drawer?.sync();
     }
 
     _register_item(bus_name, obj_path, owner = null) {
@@ -166,7 +167,7 @@ export class TrayWatcher {
         );
         this._items.set(key, { proxy, icon, watch_id, owner_key });
         if (owner_key) this._owner_keys.set(owner_key, key);
-        this.drawer?.sync();
+        this._relayout_icons();
         this.bus?.emit_signal('StatusNotifierItemRegistered', new GLib.Variant('(s)', [key]));
         this.bus?.emit_items_changed();
     }
@@ -219,16 +220,13 @@ export class TrayWatcher {
 
     _relayout_icons() {
         this.tooltip?.hide();
-        const pos = resolve_panel_box_name(this.settings.tray_pos());
-        const target = Main.panel[`_${pos}Box`];
-        let idx = this.settings.tray_order();
-        if (target) {
-            if (this.drawer) idx = this.drawer.relayout(target, idx);
-            for (const entry of this._items.values()) {
-                place_panel_container(target, entry.icon.container, idx);
-                idx += 1;
-            }
-        }
+        const pos_key = this.settings.tray_pos();
+        const target = Main.panel[`_${resolve_panel_box_name(pos_key)}Box`];
+        const idx = relayout_tray_containers(
+            target, this.settings.tray_order(), drawer_expands_right(pos_key),
+            this.drawer, this._items.values(), this.settings.hidden_apps(),
+        );
+        this.drawer?.sync();
         this.legacy_tray?.relayout_icons(idx);
     }
 

@@ -8,7 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {
     build_icon_inline_style, compute_drawer_state, compute_effective_icon_size,
-    compute_icon_opacity, resolve_panel_box_name,
+    compute_icon_opacity, drawer_expands_right, is_drawer_key_hidden, resolve_panel_box_name,
 } from '../../core/ui/icon_style.js';
 
 export { compute_drawer_state };
@@ -23,6 +23,29 @@ export function place_panel_container(target, container, idx) {
         parent.remove_child(container);
         target.insert_child_at_index(container, Math.min(idx, target.get_n_children()));
     }
+}
+
+export function relayout_tray_containers(target, start_idx, expand_right, drawer, items, hidden_apps) {
+    let idx = start_idx;
+    if (!target) return idx;
+    const visible_items = [];
+    const hidden_items = [];
+    for (const entry of items || []) {
+        if (is_drawer_key_hidden(entry.icon?.get_drawer_key?.(), hidden_apps)) hidden_items.push(entry);
+        else visible_items.push(entry);
+    }
+    const before = expand_right ? visible_items : hidden_items;
+    const after = expand_right ? hidden_items : visible_items;
+    for (const entry of before) {
+        place_panel_container(target, entry.icon.container, idx);
+        idx += 1;
+    }
+    if (drawer) idx = drawer.relayout(target, idx);
+    for (const entry of after) {
+        place_panel_container(target, entry.icon.container, idx);
+        idx += 1;
+    }
+    return idx;
 }
 
 const ShoalDrawerButton = GObject.registerClass(
@@ -148,7 +171,8 @@ export class TrayDrawer {
         if (this._destroyed || !this.button || this.button._destroyed || !this._settings) return;
         const items = this._get_items ? this._get_items() : [];
         const state = compute_drawer_state(
-            items, this._settings.hidden_apps(), this._expanded, this._settings.show_attention_badge(),
+            items, this._settings.hidden_apps(), this._expanded,
+            this._settings.show_attention_badge(), drawer_expands_right(this._settings.tray_pos()),
         );
         this._expanded = state.expanded;
         this.button._expanded = state.expanded;

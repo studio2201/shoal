@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Headless behavioural test suite: the extension logic must keep working.
-
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import * as dbus_specs from '../core/tray/dbus_specs.js';
@@ -13,7 +12,6 @@ import { ItemProxy } from '../shell/tray/item_proxy.js';
 import { WatcherBus } from '../shell/tray/watcher_bus.js';
 const REPO_ROOT = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().get_path();
 function assert(cond, msg) { if (!cond) throw new Error(`Verification failed: ${msg}`); }
-
 function rm_tree(path) {
     const f = Gio.File.new_for_path(path);
     if (!f.query_exists(null)) return;
@@ -24,7 +22,6 @@ function rm_tree(path) {
     }
     f.delete(null);
 }
-
 function build_settings(tmp_dir) {
     const xml = 'org.gnome.shell.extensions.shoal.gschema.xml';
     Gio.File.new_for_path(GLib.build_filenamev([REPO_ROOT, 'shell', 'schemas', xml])).copy(
@@ -111,7 +108,6 @@ function verify_dbus_and_sni_contracts() {
         !dbus_specs.is_valid_dbus_menu_path('/NO_DBUSMENU') && !dbus_specs.is_valid_dbus_menu_path('') &&
         dbus_specs.is_sni_scan_name('org.freedesktop.StatusNotifierItem-9-1') && !dbus_specs.is_sni_scan_name('org.example') &&
         icon_style.compute_scaled_icon_size(0, 2) === 32 && icon_style.compute_scaled_icon_size(20, 2) === 40, 'dbus specs');
-
     const st = sni_props.create_initial_item_state();
     assert(sni_props.SNI_IFACES.length === 3 && sni_props.SNI_SIGNAL_NAMES.includes('NewMenu') &&
         sni_props.SNI_SIGNAL_NAMES.includes('NewIconThemePath') && st.status === 'Active' &&
@@ -163,6 +159,8 @@ function verify_tooltip_and_drawer_logic() {
         const pt = icon_style.clamp_tooltip_coords({ x: ax, y: ay, width: aw, height: ah }, { width: 200, height: 48 }, area);
         assert(pt.x === ex && pt.y === ey, `clamp ${ax},${ay}`);
     }
+    assert(icon_style.drawer_expands_right('center') && icon_style.drawer_expands_right('left') &&
+        !icon_style.drawer_expands_right('right'), 'drawer direction');
     const hidden = ['discord', 'Nextcloud'];
     assert(icon_style.normalize_drawer_key(' Telegram ', 'T', ':1.1') === 'telegram' &&
         icon_style.normalize_drawer_key('', 'My', ':1.1') === 'my' &&
@@ -173,11 +171,13 @@ function verify_tooltip_and_drawer_logic() {
         icon_style.compute_icon_visibility('NeedsAttention', 'discord', hidden, true), 'drawer visibility');
     const live = [{ id: 'steam', status: 'NeedsAttention' }, { id: 'Discord', status: 'Active' },
         { id: 'nextcloud', status: 'NeedsAttention' }, { id: 'idle', status: 'Passive' }];
-    const ds = [[['idle'], false, true], [['discord'], false, true], [hidden, false, true],
-        [hidden, true, true], [hidden, false, false]].map(([h, ex, b]) => icon_style.compute_drawer_state(live, h, ex, b));
+    const ds = [[['idle'], false, true, false], [['discord'], false, true, false], [hidden, false, true, false],
+        [hidden, true, true, false], [hidden, false, false, false], [hidden, false, true, true],
+        [hidden, true, true, true]].map(([h, ex, b, er]) => icon_style.compute_drawer_state(live, h, ex, b, er));
     assert(!ds[0].visible && ds[1].visible && !ds[1].show_badge && ds[2].visible && ds[2].hidden_count === 2 &&
         ds[2].show_badge && ds[2].icon_name === 'pan-start-symbolic' && ds[3].expanded && !ds[3].show_badge &&
-        ds[3].icon_name === 'pan-end-symbolic' && !ds[4].show_badge, 'drawer state & badge');
+        ds[3].icon_name === 'pan-end-symbolic' && !ds[4].show_badge && ds[5].icon_name === 'pan-end-symbolic' &&
+        ds[6].icon_name === 'pan-start-symbolic', 'drawer state');
 }
 function assert_labels_rendered(w, Gtk) {
     if (!w) return;
@@ -237,7 +237,6 @@ async function verify_icon_resolver_live(tmp_dir) {
     assert(r2?.gicon instanceof Gio.FileIcon &&
         mod.resolve_proxy_icon(p, 16, 1, false, r2.key)?.key !== r2.key, 'NewIcon & theme gen');
 }
-
 async function verify_behavioral_and_gtk_suite() {
     const tmp_dir = GLib.dir_make_tmp('shoal-verify-XXXXXX');
     try {

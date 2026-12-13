@@ -135,7 +135,11 @@ export function compute_icon_visibility(status, drawer_key, hidden_apps, drawer_
     return Boolean(drawer_expanded);
 }
 
-export function compute_drawer_state(items, hidden_apps, expanded, show_badge = true) {
+export function drawer_expands_right(tray_pos) {
+    return resolve_panel_box_name(tray_pos) !== 'right';
+}
+
+export function compute_drawer_state(items, hidden_apps, expanded, show_badge = true, expand_right = false) {
     const hidden_set = new Set(
         (Array.isArray(hidden_apps) ? hidden_apps : []).map((k) => normalize_drawer_key(k)).filter(Boolean),
     );
@@ -151,12 +155,15 @@ export function compute_drawer_state(items, hidden_apps, expanded, show_badge = 
     }
     const visible = hidden_count > 0;
     const is_expanded = Boolean(expanded) && visible;
+    const collapsed_icon = expand_right ? 'pan-end-symbolic' : 'pan-start-symbolic';
+    const expanded_icon = expand_right ? 'pan-start-symbolic' : 'pan-end-symbolic';
     return {
         visible,
         expanded: is_expanded,
         hidden_count,
         has_attention,
+        expand_right: Boolean(expand_right),
         show_badge: Boolean(show_badge) && visible && !is_expanded && has_attention,
-        icon_name: is_expanded ? 'pan-end-symbolic' : 'pan-start-symbolic',
+        icon_name: is_expanded ? expanded_icon : collapsed_icon,
     };
 }

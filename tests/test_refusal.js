@@ -152,7 +152,7 @@ function verify_boundaries_and_invariants() {
         'Derived from Ubuntu AppIndicator Support', 'org.kde.StatusNotifierWatcher',
         'org.freedesktop.StatusNotifierWatcher', '[shoal] sni-refresh', '[shoal] dbusmenu-reload',
         '"51"', '"settings-schema": "org.gnome.shell.extensions.shoal"',
-        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.8.1', '"name": "Studio 2201: Shoal (System Tray)"',
+        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.8.2', '"name": "Studio 2201: Shoal (System Tray)"',
         'Sync Color Across Suite', 'sync_color_across_suite', 'BORDER_PRESETS',
         'this.unload_theme()', 'load_stylesheet(file)', 'Support &amp; Community',
         'NewMenu', 'NewIconThemePath', 'MAX_PATH_CACHE = 128', 'clear_icon_path_cache()',
@@ -176,7 +176,8 @@ function verify_tray_source_invariants() {
         'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js'].map(read);
     has(watcher, ['was_loading', 'this._refresh_all_icons()', 'get_custom_stylesheets()', 'this._scale_factor',
         'if (loaded) this._current_theme = theme;', 'this._owner_keys.delete(entry.owner_key)',
-        'this._items.has(target_key)', 'new TrayTooltip', 'new TrayDrawer', 'this.tooltip?.hide()'], 'watcher');
+        'this._items.has(target_key)', 'new TrayTooltip', 'new TrayDrawer', 'this.tooltip?.hide()',
+        'relayout_tray_containers('], 'watcher');
     assert(!ext.includes('unload_theme') && !watcher.includes('has_key(') && gs.includes('this.ext.delay()') &&
         gs.includes('this.ext.apply()') && watcher.indexOf('this.bus.destroy()') <
         watcher.lastIndexOf('this._unregister_item(key)') && watcher.indexOf('this._scale_factor = next_scale') <
