@@ -195,7 +195,7 @@ export class OpenClawIndicator extends WrappedIndicator {
         if (cancel.is_cancelled() || this._destroyed || !this._btn.active) return;
         this._btn.set_summary(stc.summarize_openclaw_state(up, shell_state, health));
         this._sync_popover();
-        this._btn.schedule_poll(up ? 30000 : 60000, (c) => this._poll(c));
+        this._btn.schedule_poll(up ? 30000 : 5000, (c) => this._poll(c));
     }
     async _dismiss_attention() {
         if (this._destroyed) return;
