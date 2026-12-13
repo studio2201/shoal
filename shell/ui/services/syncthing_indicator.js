@@ -6,6 +6,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Graphene from 'gi://Graphene';
 import Soup from 'gi://Soup';
+import St from 'gi://St';
 import * as stc from '../../../core/tray/syncthing_client.js';
 import { disconnect_signal, launch_uri_async, populate_syncthing_menu } from '../../tray/menu_builder.js';
 import { ServiceButton, systemd_unit_action_async } from './service_base.js';
@@ -213,4 +214,38 @@ export class SyncthingIndicator {
         this._btn.destroy();
         this._settings = this._extension = this._session = this._config = null;
     }
+}
+export function create_openclaw_popover(actor, on_submit, on_open) {
+    const pop = new PopupMenu.PopupMenu(actor, 0.5, St.Side.TOP);
+    pop.actor.add_style_class_name('panel-menu');
+    Main.uiGroup.add_child(pop.actor);
+    pop.actor.hide();
+    Main.panel.menuManager.addMenu(pop);
+    const box = new St.BoxLayout({ vertical: true, style_class: 'shoal-oc-box' });
+    const attn_btn = new St.Button({ style_class: 'shoal-oc-attn', x_expand: true, visible: false });
+    attn_btn.connect('clicked', on_open);
+    const entry = new St.Entry({ hint_text: 'Ask or tell OpenClaw…', style_class: 'shoal-oc-entry', can_focus: true });
+    const entry_id = entry.clutter_text.connect('activate', on_submit);
+    const reply_lbl = new St.Label({ style_class: 'shoal-oc-reply', visible: false });
+    reply_lbl.clutter_text.line_wrap = true;
+    const foot = new St.BoxLayout({ style_class: 'shoal-oc-foot' });
+    const foot_lbl = new St.Label({ text: '● Idle', x_expand: true });
+    const open_btn = new St.Button({ label: 'Open Full ↗', style_class: 'shoal-oc-link' });
+    open_btn.connect('clicked', on_open);
+    foot.add_child(foot_lbl);
+    foot.add_child(open_btn);
+    for (const w of [attn_btn, entry, reply_lbl, foot]) box.add_child(w);
+    const item = new PopupMenu.PopupBaseMenuItem({ reactive: false, can_focus: false });
+    item.add_child(box);
+    pop.addMenuItem(item);
+    return { pop, attn_btn, entry, entry_id, reply_lbl, foot_lbl };
+}
+export function sync_openclaw_popover(ui, s, dot) {
+    if (!ui) return;
+    const top = s.attention[0] ?? null;
+    ui.attn_btn.visible = Boolean(top);
+    if (top) ui.attn_btn.set_label(top.body ? `▲ ${top.title}: ${top.body}` : `▲ ${top.title}`);
+    ui.reply_lbl.set_text(s.last_reply ? `Last: ${s.last_reply}` : '');
+    ui.reply_lbl.visible = Boolean(s.last_reply);
+    ui.foot_lbl.set_text(`${dot} ${s.title.replace('OpenClaw · ', '')}`);
 }

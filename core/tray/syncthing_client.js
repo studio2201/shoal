@@ -162,7 +162,6 @@ export function summarize_syncthing_state(
         title: `Syncthing · Online (${connected}/${total} devices)`, body: folder_note,
     };
 }
-
 function parse_json_obj(raw_text) {
     if (typeof raw_text !== 'string' || !raw_text.trim()) return null;
     try {
@@ -171,6 +170,16 @@ function parse_json_obj(raw_text) {
     } catch (_err) {
         return null;
     }
+}
+export function strip_openclaw_markdown(raw, max_len = 160) {
+    if (typeof raw !== 'string') return '';
+    const clean = raw.replace(/```[\s\S]*?```/g, ' [code] ').replace(/`([^`]+)`/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_~#>]+/g, '').replace(/\s+/g, ' ').trim();
+    return clean.length > max_len ? `${clean.slice(0, max_len - 1)}…` : clean;
+}
+export function normalize_openclaw_url(raw_url, fallback = 'http://127.0.0.1:18789/') {
+    const clean = typeof raw_url === 'string' ? raw_url.trim() : '';
+    return /^https?:\/\/[^\s]+$/i.test(clean) ? clean : fallback;
 }
 export function parse_openclaw_health(raw_text) {
     const raw = parse_json_obj(raw_text);
@@ -186,52 +195,61 @@ export function parse_openclaw_health(raw_text) {
         const name = str(entry.name);
         if (name) checks.push({ name, status: norm_st(entry.status), detail: str(entry.detail) });
     }
-    return { status: norm_st(raw.status), updated_at: str(raw.updated_at),
-        model: str(raw.model), summary: str(raw.summary), checks };
+    return { status: norm_st(raw.status), updated_at: str(raw.updated_at), summary: str(raw.summary), checks };
 }
-export function parse_openclaw_notifications(raw_text) {
+export function parse_openclaw_shell_state(raw_text) {
     const raw = parse_json_obj(raw_text);
     if (!raw) return null;
     const str = (v) => (typeof v === 'string' ? v.trim() : '');
-    const unread = Math.max(0, Math.floor(Number(raw.unread) || 0));
-    const items = [];
-    for (const entry of Array.isArray(raw.items) ? raw.items.slice(0, 12) : []) {
+    const active_tasks = Math.max(0, Math.floor(Number(raw.active_tasks) || 0));
+    const attention = [];
+    for (const entry of Array.isArray(raw.attention) ? raw.attention.slice(0, 12) : []) {
         if (!entry || typeof entry !== 'object') continue;
-        const [title, body] = [str(entry.title), str(entry.body)];
+        const [title, body] = [strip_openclaw_markdown(str(entry.title), 80), strip_openclaw_markdown(str(entry.body), 160)];
         if (!title && !body) continue;
-        items.push({ id: str(entry.id), ts: str(entry.ts), kind: str(entry.kind) || 'chat',
-            title: title || 'OpenClaw', body, session_key: str(entry.session_key) });
+        attention.push({
+            id: str(entry.id), ts: str(entry.ts), kind: str(entry.kind) || 'alert',
+            title: title || 'OpenClaw Alert', body, session_key: str(entry.session_key),
+        });
     }
-    return { unread, updated_at: str(raw.updated_at), items };
+    return {
+        state: str(raw.state) || 'idle', active_tasks, dashboard_url: normalize_openclaw_url(raw.dashboard_url),
+        last_reply: strip_openclaw_markdown(str(raw.last_reply), 160), updated_at: str(raw.updated_at), attention,
+    };
 }
-export function summarize_openclaw_state(gateway_up, health = null, notif = null) {
-    const [model, updated_at] = [health?.model || '', notif?.updated_at || health?.updated_at || ''];
-    const [unread, notifications] = [notif?.unread || 0, notif?.items || []];
+export function summarize_openclaw_state(gateway_up, shell_state = null, health = null) {
+    const dashboard_url = shell_state?.dashboard_url || 'http://127.0.0.1:18789/';
+    const attention = shell_state?.attention || [];
+    const active_tasks = shell_state?.active_tasks || 0;
+    const last_reply = shell_state?.last_reply || '';
+    const checks = health?.checks || [];
     if (!gateway_up) {
-        return { state: 'offline', needs_attention: true, unread, notifications, title: 'OpenClaw · Offline',
-            body: 'Gateway not running on 127.0.0.1:18789', model, updated_at, checks: [] };
+        return {
+            state: 'offline', needs_attention: true, degraded: true, active_tasks: 0, attention,
+            last_reply, dashboard_url, title: 'OpenClaw · Offline',
+            body: 'Gateway not running on 127.0.0.1:18789', checks: [],
+        };
     }
-    const st = health?.status === 'critical' || health?.status === 'warn' ? health.status : (health ? 'ok' : 'online');
-    const title_map = { critical: 'OpenClaw · Critical', warn: 'OpenClaw · Warning',
-        ok: 'OpenClaw · Healthy', online: 'OpenClaw · Online' };
-    const top = notifications[0] ?? null;
-    const notif_body = top ? (top.body ? `${top.title}: ${top.body}` : top.title) : '';
-    const title = unread > 0 && st !== 'critical'
-        ? (unread === 1 ? 'OpenClaw · 1 Notification' : `OpenClaw · ${unread} Notifications`)
-        : title_map[st];
-    const body = unread > 0 ? (notif_body || health?.summary || 'New OpenClaw notification')
-        : (health?.summary || 'Gateway live on 127.0.0.1:18789');
-    return { state: st, needs_attention: st === 'warn' || st === 'critical' || unread > 0, unread, notifications,
-        title, body, model, updated_at, checks: health?.checks || [] };
-}
-export function resolve_openclaw_dashboard_url(raw_text, fallback = 'http://127.0.0.1:18789/') {
-    const gw = parse_json_obj(raw_text)?.gateway;
-    if (!gw || typeof gw !== 'object') return fallback;
-    const p = Number(gw.port);
-    const port = Number.isInteger(p) && p >= 1 && p <= 65535 ? p : 18789;
-    const raw_orig = typeof gw.publicOrigin === 'string' ? gw.publicOrigin.trim().replace(/\/+$/, '') : '';
-    const origin = /^https?:\/\/[^/\s]+$/i.test(raw_orig) ? raw_orig : `http://127.0.0.1:${port}`;
-    const raw_bp = typeof gw.controlUi?.basePath === 'string' ? gw.controlUi.basePath.trim() : '';
-    const clean_bp = raw_bp.replace(/^\/+|\/+$/g, '');
-    return `${origin}/${clean_bp}`;
+    const hst = health?.status === 'critical' || health?.status === 'warn' ? health.status : 'ok';
+    const degraded = hst !== 'ok';
+    const top = attention[0] ?? null;
+    if (attention.length > 0) {
+        const lbl = top.kind === 'approval' ? 'Needs Approval' : 'Attention';
+        return {
+            state: 'attention', needs_attention: true, degraded, active_tasks, attention, last_reply, dashboard_url,
+            title: `OpenClaw · ${lbl} (${attention.length})`, body: top.body ? `${top.title}: ${top.body}` : top.title, checks,
+        };
+    }
+    if (active_tasks > 0) {
+        return {
+            state: 'working', needs_attention: false, degraded, active_tasks, attention, last_reply, dashboard_url,
+            title: `OpenClaw · Working (${active_tasks})`, body: last_reply || 'Processing request…', checks,
+        };
+    }
+    const title = hst === 'critical' ? 'OpenClaw · Critical' : (hst === 'warn' ? 'OpenClaw · Degraded' : 'OpenClaw · Idle');
+    return {
+        state: degraded ? 'degraded' : 'idle', needs_attention: degraded, degraded, active_tasks: 0, attention, last_reply,
+        dashboard_url, title, body: degraded ? (health?.summary || 'Health check needs attention') : (last_reply || 'Ready'),
+        checks,
+    };
 }

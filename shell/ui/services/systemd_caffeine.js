@@ -222,3 +222,23 @@ export class CaffeineIndicator {
         this._settings = this._extension = null;
     }
 }
+export class WrappedIndicator {
+    constructor(settings, extension) {
+        [this._settings, this._extension, this._destroyed] = [settings, extension, false];
+    }
+    get active() { return this._btn.active; }
+    get container() { return this._btn.container; }
+    get button_actor() { return this._btn.button_actor; }
+    get_drawer_key() { return this._btn.get_drawer_key(); }
+    sync_icon_size() { this._btn.sync_icon_size(); }
+    get_drawer_item() { return this._btn.get_drawer_item(); }
+    sync_enabled() { this._btn.sync_enabled(); }
+    sync_visibility(animate = false) { this._btn.sync_visibility(animate); }
+    apply_visual_style() { this._btn.apply_visual_style(); }
+    destroy() {
+        if (this._destroyed) return;
+        this._destroyed = true;
+        this._btn.destroy();
+        this._settings = this._extension = null;
+    }
+}
