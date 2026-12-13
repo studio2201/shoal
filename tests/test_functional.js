@@ -144,26 +144,27 @@ function verify_tooltip_and_services() {
         icon_style.compute_drawer_state(items, hidden, true, true, true),
         icon_style.compute_drawer_state(items, hidden, true, true, false)];
     assert(ds.visible && ds.hidden_count === 2 && ds.show_badge &&
-        ds.icon_name === 'view-more-horizontal-symbolic' && dr.icon_name === 'go-previous-symbolic' &&
+        ds.icon_name === 'view-more-symbolic' && dr.icon_name === 'go-previous-symbolic' &&
         dl.icon_name === 'go-next-symbolic' && icon_style.compute_center_spacer_width(80, 1920, 200, 120) === 80 &&
         icon_style.compute_center_spacer_width(900, 1000, 200, 300) === 92, 'drawer & center spacer');
     const cfg = stc.parse_syncthing_config('<configuration><folder id="def" label="Sync" path="~/Sync"/>' +
         '<gui enabled="true" tls="true"><address>0.0.0.0:8384</address><apikey>key-123</apikey></gui></configuration>');
     const on = stc.summarize_syncthing_state(true, { connections: { a: { connected: true }, b: { connected: false } } },
         { errors: [] }, cfg.folders);
-    const [off, attn] = [stc.summarize_syncthing_state(false, null, null, cfg.folders),
-        stc.summarize_syncthing_state(true, { connections: {} }, { errors: [{ message: 'disk full' }] }, [])];
+    const sy = stc.summarize_syncthing_state(true, { connections: {} }, {}, [], { completion: 42, needItems: 2 });
+    const [off, attn] = [stc.summarize_syncthing_state(false, null, null, cfg.folders), stc.summarize_syncthing_state(true,
+        { connections: {} }, { errors: [{ message: 'disk full' }] }, [])];
     assert(cfg?.enabled && cfg.base_url === 'https://127.0.0.1:8384' && on.title.includes('Online (1/2 devices)') &&
-        !off.needs_attention && off.title.includes('Offline') && attn.needs_attention &&
-        attn.body.includes('disk full') && stc.build_syncthing_url(cfg, '/rest/db/scan') ===
-        'https://127.0.0.1:8384/rest/db/scan' && stc.expand_home_path('~/Sync', '/home/a') === '/home/a/Sync' &&
-        !stc.parse_syncthing_config('<gui><address>127.0.0.1:8384</address></gui>'), 'syncthing');
+        !off.syncing && !off.needs_attention && off.title.includes('Offline') && attn.needs_attention && sy.syncing &&
+        sy.state === 'syncing' && sy.title.includes('42%') && stc.is_syncthing_syncing({ completion: 100 }, true) &&
+        stc.extract_syncthing_total_bytes({ total: { inBytesTotal: 3, outBytesTotal: 4 } }) === 7 &&
+        attn.body.includes('disk full') && stc.build_syncthing_url(cfg, '/scan') === 'https://127.0.0.1:8384/scan' &&
+        stc.expand_home_path('~/Sync', '/home/a') === '/home/a/Sync' && !stc.parse_syncthing_config('<gui/>'), 'syncthing');
     const r1 = sp.decode_http_response('HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}');
-    const r2 = sp.decode_http_response(
-        'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n1\r\n!\r\n0\r\n\r\n');
+    const r2 = sp.decode_http_response('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n1\r\n!\r\n0\r\n\r\n');
     const su_up = sp.summarize_sysupdate_state('47.0', '48.0', ['dev', 'kde']);
     const su_ok = sp.summarize_sysupdate_state('48.0', '', []);
-    assert(r1.status === 200 && r1.body === '{"ok":true}' && r2.status === 200 && r2.body === 'hello!' &&
+    assert(r1.status === 200 && r1.body === '{"ok":true}' && r2.status === 200 && r2.body === 'hi!' &&
         su_up.needs_attention && su_up.title.includes('48.0') && !su_ok.needs_attention && su_ok.title.includes('48.0'),
     'http & sysupdate');
     const ts = sp.parse_tailscale_status({ BackendState: 'Running', CurrentTailnet: { Name: 'example.ts.net' },

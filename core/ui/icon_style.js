@@ -173,6 +173,6 @@ export function compute_drawer_state(items, hidden_apps, expanded, show_badge = 
         has_attention,
         expand_right: Boolean(expand_right),
         show_badge: Boolean(show_badge) && visible && !is_expanded && has_attention,
-        icon_name: is_expanded ? expanded_icon : 'view-more-horizontal-symbolic',
+        icon_name: is_expanded ? expanded_icon : 'view-more-symbolic',
     };
 }

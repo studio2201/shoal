@@ -54,7 +54,7 @@ export class TrayWatcher {
         })]);
         this.tooltip = new TrayTooltip(this.settings);
         this.drawer = new TrayDrawer(this.settings, () => this._sync_drawer_icons(false, true),
-            () => this._drawer_items(), this.tooltip);
+            () => this._drawer_items(), this.tooltip, this.extension.path);
         const on_srv = () => {
             this.drawer?.sync();
             this.drawer?.queue_spacer_sync(() => this._drawer_actors());

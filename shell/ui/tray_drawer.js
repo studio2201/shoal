@@ -3,6 +3,7 @@
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -49,10 +50,9 @@ export function relayout_tray_containers(target, start_idx, expand_right, drawer
     }
     return idx;
 }
-
 const ShoalDrawerButton = GObject.registerClass(
 class ShoalDrawerButton extends PanelMenu.Button {
-    _init(on_toggle, tooltip) {
+    _init(on_toggle, tooltip, dots_gicon = null) {
         super._init(0.5, 'Shoal Tray Drawer', true);
         this._clickGesture.set_enabled(false);
         this._on_toggle = on_toggle;
@@ -60,15 +60,14 @@ class ShoalDrawerButton extends PanelMenu.Button {
         this._hidden_count = 0;
         this._expanded = false;
         this._destroyed = false;
-
         this.add_style_class_name('shoal-indicator');
         this.add_style_class_name('shoal-drawer-button');
         this.visible = false;
-
         const box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
         const stack = new St.Widget({ layout_manager: new Clutter.BinLayout() });
         this._icon = new St.Icon({
-            icon_name: 'view-more-horizontal-symbolic',
+            gicon: dots_gicon,
+            fallback_icon_name: 'view-more-symbolic',
             style_class: 'system-status-icon shoal-drawer-icon',
             x_expand: true, y_expand: true,
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
@@ -85,7 +84,6 @@ class ShoalDrawerButton extends PanelMenu.Button {
         this.add_child(box);
         this._evt_id = this.connect('event', (_a, event) => this._handle_event(event));
     }
-
     _tooltip_data() {
         return {
             title: this._expanded ? 'Collapse Tray Drawer' : 'Hidden Tray Icons',
@@ -121,7 +119,6 @@ class ShoalDrawerButton extends PanelMenu.Button {
         }
         return Clutter.EVENT_PROPAGATE;
     }
-
     _onDestroy() {
         if (this._destroyed) return;
         this._destroyed = true;
@@ -134,14 +131,17 @@ class ShoalDrawerButton extends PanelMenu.Button {
 });
 
 export class TrayDrawer {
-    constructor(settings, on_toggle, get_items, tooltip = null) {
+    constructor(settings, on_toggle, get_items, tooltip = null, extension_path = '') {
         this._settings = settings;
         this._on_toggle = on_toggle;
         this._get_items = get_items;
         this._expanded = this._destroyed = false;
         this._spacer_idle_id = 0;
+        this._dots_gicon = extension_path ? new Gio.FileIcon({
+            file: Gio.File.new_for_path(`${extension_path}/icons/shoal-drawer-dots.svg`),
+        }) : null;
         this._spacer = new St.Widget({ reactive: false, style_class: 'shoal-center-spacer', width: 0, visible: false });
-        this.button = new ShoalDrawerButton(() => this.toggle(), tooltip);
+        this.button = new ShoalDrawerButton(() => this.toggle(), tooltip, this._dots_gicon);
         const pos = resolve_panel_box_name(this._settings.tray_pos());
         try {
             Main.panel.addToStatusArea('shoal-tray-drawer', this.button, this._settings.tray_order(), pos);
@@ -204,7 +204,6 @@ export class TrayDrawer {
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD });
         } else this._spacer.width = target_w;
     }
-
     sync() {
         if (this._destroyed || !this.button || this.button._destroyed || !this._settings) return;
         const items = this._get_items ? this._get_items() : [];
@@ -217,9 +216,14 @@ export class TrayDrawer {
         this.button._hidden_count = state.hidden_count;
         if (!state.visible) this.button._tooltip?.hide(this.button);
         this.button.visible = state.visible;
-        this.button._icon.icon_name = state.icon_name;
+        if (state.expanded || !this._dots_gicon) {
+            this.button._icon.gicon = null;
+            this.button._icon.icon_name = state.icon_name;
+        } else {
+            this.button._icon.icon_name = null;
+            this.button._icon.gicon = this._dots_gicon;
+        }
         this.button.accessible_name = state.expanded ? 'Collapse hidden tray icons' : 'Expand hidden tray icons';
-
         if (this._settings.compact_mode()) this.button.add_style_class_name('shoal-indicator-compact');
         else this.button.remove_style_class_name('shoal-indicator-compact');
         const raw_sz = this._settings.icon_size();
@@ -247,6 +251,6 @@ export class TrayDrawer {
         this._spacer?.destroy();
         this._spacer = null;
         if (this.button && !this.button._destroyed) this.button.destroy();
-        this.button = this._settings = this._on_toggle = this._get_items = null;
+        this.button = this._dots_gicon = this._settings = this._on_toggle = this._get_items = null;
     }
 }

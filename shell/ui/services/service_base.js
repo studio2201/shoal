@@ -11,7 +11,6 @@ import { build_http_request, decode_chunks_utf8, decode_http_response } from '..
 import { compute_icon_visibility, drawer_expands_right, resolve_panel_box_name } from '../../../core/ui/icon_style.js';
 import { animate_drawer_visibility, apply_indicator_visuals, create_indicator_stack } from '../../tray/icon_resolver.js';
 import { disconnect_signal } from '../../tray/menu_builder.js';
-
 const MAX_UNIX_BYTES = 1048576;
 
 export function add_menu_item(target, label, cb, reactive = true) {
@@ -119,6 +118,7 @@ export class ServiceButton {
     get active() { return Boolean(this._button && !this._destroyed); }
     get container() { return this._button?.container ?? null; }
     get button_actor() { return this._button; }
+    get icon_actor() { return this._icon; }
     get cancel() { return this._cancel; }
     get summary() { return this._summary; }
     get_drawer_key() { return this._opts.drawer_key; }

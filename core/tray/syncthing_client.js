@@ -110,20 +110,33 @@ export function expand_home_path(raw_path, home_dir = '') {
     return trimmed;
 }
 
-export function summarize_syncthing_state(online, conn_json = null, err_json = null, folders = []) {
+export function extract_syncthing_total_bytes(conn_json = null) {
+    const tot = conn_json?.total;
+    if (!tot || typeof tot !== 'object') return null;
+    const rx = Number(tot.inBytesTotal);
+    const tx = Number(tot.outBytesTotal);
+    return Number.isFinite(rx) && Number.isFinite(tx) ? rx + tx : null;
+}
+
+export function is_syncthing_syncing(comp_json = null, transfer_active = false) {
+    if (transfer_active) return true;
+    if (!comp_json || typeof comp_json !== 'object') return false;
+    const { needBytes = 0, needItems = 0, needDeletes = 0, completion } = comp_json;
+    if (needBytes > 0 || needItems > 0 || needDeletes > 0) return true;
+    return typeof completion === 'number' && Number.isFinite(completion) && completion < 100;
+}
+
+export function summarize_syncthing_state(
+    online, conn_json = null, err_json = null, folders = [], comp_json = null, transfer_active = false,
+) {
     const folder_count = Array.isArray(folders) ? folders.length : 0;
     const folder_note = folder_count > 0
         ? `${folder_count} synced folder${folder_count === 1 ? '' : 's'}`
         : 'Connected and idle';
     if (!online) {
         return {
-            state: 'offline',
-            needs_attention: false,
-            connected: 0,
-            total: 0,
-            errors: 0,
-            title: 'Syncthing · Offline',
-            body: folder_count > 0 ? folder_note : 'Service is not running',
+            state: 'offline', needs_attention: false, syncing: false, connected: 0, total: 0, errors: 0,
+            title: 'Syncthing · Offline', body: folder_count > 0 ? folder_note : 'Service is not running',
         };
     }
     const conns = conn_json?.connections && typeof conn_json.connections === 'object'
@@ -137,22 +150,26 @@ export function summarize_syncthing_state(online, conn_json = null, err_json = n
         const first_msg = typeof err_list[0]?.message === 'string' ? err_list[0].message.trim() : '';
         const err_label = `${errors} error${errors === 1 ? '' : 's'}`;
         return {
-            state: 'attention',
-            needs_attention: true,
-            connected,
-            total,
-            errors,
+            state: 'attention', needs_attention: true, syncing: false, connected, total, errors,
             title: 'Syncthing · Online · Attention',
             body: first_msg ? `${err_label} — ${first_msg}` : `${err_label} (${connected}/${total} devices)`,
         };
     }
+    const syncing = is_syncthing_syncing(comp_json, transfer_active);
+    if (syncing) {
+        const pct = typeof comp_json?.completion === 'number' && Number.isFinite(comp_json.completion)
+            ? Math.max(0, Math.min(99, Math.floor(comp_json.completion)))
+            : null;
+        const items = comp_json?.needItems ?? 0;
+        const sync_body = items > 0 ? `${items} pending item${items === 1 ? '' : 's'}` : folder_note;
+        return {
+            state: 'syncing', needs_attention: false, syncing: true, connected, total, errors: 0,
+            title: pct !== null ? `Syncthing · Syncing (${pct}%)` : `Syncthing · Syncing (${connected}/${total} devices)`,
+            body: sync_body,
+        };
+    }
     return {
-        state: 'online',
-        needs_attention: false,
-        connected,
-        total,
-        errors: 0,
-        title: `Syncthing · Online (${connected}/${total} devices)`,
-        body: folder_note,
+        state: 'online', needs_attention: false, syncing: false, connected, total, errors: 0,
+        title: `Syncthing · Online (${connected}/${total} devices)`, body: folder_note,
     };
 }

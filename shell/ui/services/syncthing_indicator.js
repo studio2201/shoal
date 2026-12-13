@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Optional native Syncthing top-bar indicator with async Soup polling and systemd controls.
 
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
+import Graphene from 'gi://Graphene';
 import Soup from 'gi://Soup';
 import * as stc from '../../../core/tray/syncthing_client.js';
 import { disconnect_signal, launch_uri_async, populate_syncthing_menu } from '../../tray/menu_builder.js';
@@ -26,7 +28,8 @@ export class SyncthingIndicator {
     constructor(settings, extension, extras = {}) {
         this._settings = settings;
         this._extension = extension;
-        this._session = this._config = null;
+        this._session = this._config = this._prev_total_bytes = null;
+        this._spinning = false;
         this._destroyed = false;
         this._btn = new ServiceButton(settings, extension, {
             drawer_key: 'syncthing',
@@ -41,6 +44,7 @@ export class SyncthingIndicator {
                 this._load_config_and_poll();
             },
             on_teardown: () => {
+                this._stop_spin_now();
                 this._session?.abort();
                 this._session = this._config = null;
             },
@@ -76,6 +80,7 @@ export class SyncthingIndicator {
         if (cancel.is_cancelled() || this._destroyed || !this._btn.active) return;
         const cfg = stc.parse_syncthing_config(text);
         if (!cfg || !cfg.enabled) {
+            this._stop_spin_now();
             this._config = null;
             this._btn.set_summary(stc.summarize_syncthing_state(false, null, null, []));
             this._schedule_poll(30000);
@@ -111,16 +116,71 @@ export class SyncthingIndicator {
         });
     }
 
+    _stop_spin_now() {
+        this._spinning = false;
+        this._prev_total_bytes = null;
+        const icon = this._btn?.icon_actor;
+        if (!icon) return;
+        icon.remove_transition('shoal-sync-spin');
+        icon.remove_transition('shoal-sync-settle');
+        icon.rotation_angle_z = 0;
+    }
+
+    _sync_spin_animation(spinning) {
+        const icon = this._btn?.icon_actor;
+        if (!icon || this._destroyed || !this._btn.active) return;
+        if (spinning) {
+            if (this._spinning) return;
+            this._spinning = true;
+            icon.pivot_point = new Graphene.Point({ x: 0.5, y: 0.5 });
+            icon.remove_transition('shoal-sync-settle');
+            icon.remove_transition('shoal-sync-spin');
+            const tr = new Clutter.PropertyTransition({
+                property_name: 'rotation-angle-z', duration: 1600, repeat_count: -1,
+                progress_mode: Clutter.AnimationMode.LINEAR,
+            });
+            tr.set_from(0);
+            tr.set_to(360);
+            icon.add_transition('shoal-sync-spin', tr);
+            return;
+        }
+        if (!this._spinning) return;
+        this._spinning = false;
+        const cur = ((icon.rotation_angle_z % 360) + 360) % 360;
+        icon.remove_transition('shoal-sync-spin');
+        icon.remove_transition('shoal-sync-settle');
+        if (!icon.mapped || cur < 1 || cur > 359) {
+            icon.rotation_angle_z = 0;
+            return;
+        }
+        const dur = Math.max(200, Math.round(((360 - cur) / 360) * 650));
+        const settle = new Clutter.PropertyTransition({
+            property_name: 'rotation-angle-z', duration: dur, progress_mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+        settle.set_from(cur);
+        settle.set_to(360);
+        settle.connect('completed', () => {
+            if (!this._destroyed && !this._spinning && this._btn?.icon_actor === icon) icon.rotation_angle_z = 0;
+        });
+        icon.add_transition('shoal-sync-settle', settle);
+    }
+
     async _poll_rest(cancel) {
         if (!cancel || cancel.is_cancelled() || this._destroyed || !this._btn.active || !this._config) return;
-        const [conn, err] = await Promise.all([
+        const [conn, err, comp] = await Promise.all([
             this._soup_json('GET', '/rest/system/connections', cancel),
             this._soup_json('GET', '/rest/system/error', cancel),
+            this._soup_json('GET', '/rest/db/completion', cancel),
         ]);
         if (cancel.is_cancelled() || this._destroyed || !this._btn.active) return;
         const online = conn !== null;
-        this._btn.set_summary(stc.summarize_syncthing_state(online, conn, err, this._config?.folders));
-        this._schedule_poll(online ? 10000 : 30000);
+        const tot = online ? stc.extract_syncthing_total_bytes(conn) : null;
+        const xfer = this._prev_total_bytes !== null && tot !== null && (tot - this._prev_total_bytes) >= 2048;
+        this._prev_total_bytes = online ? tot : null;
+        const sum = stc.summarize_syncthing_state(online, conn, err, this._config?.folders, comp, xfer);
+        this._btn.set_summary(sum);
+        this._sync_spin_animation(Boolean(sum.syncing));
+        this._schedule_poll(sum.syncing ? 3000 : (online ? 10000 : 30000));
     }
 
     _rebuild_menu(menu) {
