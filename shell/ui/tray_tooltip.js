@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Shared floating hover tooltip for StatusNotifier top-bar indicators.
 
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -21,7 +22,7 @@ export class TrayTooltip {
 
         this._box = new St.BoxLayout({
             style_class: 'shoal-tooltip',
-            vertical: true,
+            orientation: Clutter.Orientation.VERTICAL,
             reactive: false,
             visible: false,
         });
