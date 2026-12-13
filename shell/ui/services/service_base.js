@@ -7,9 +7,7 @@ import Gio from 'gi://Gio';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import {
-    build_http_request, decode_chunks_utf8, decode_http_response,
-} from '../../../core/tray/service_parsers.js';
+import { build_http_request, decode_chunks_utf8, decode_http_response } from '../../../core/tray/service_parsers.js';
 import { compute_icon_visibility, drawer_expands_right, resolve_panel_box_name } from '../../../core/ui/icon_style.js';
 import { animate_drawer_visibility, apply_indicator_visuals, create_indicator_stack } from '../../tray/icon_resolver.js';
 import { disconnect_signal } from '../../tray/menu_builder.js';
@@ -163,6 +161,7 @@ export class ServiceButton {
         });
         this.apply_visual_style();
         this.sync_visibility();
+        this._opts.on_menu_open?.(btn.menu);
         this._opts.on_init?.();
     }
     _teardown_runtime() {
@@ -195,6 +194,7 @@ export class ServiceButton {
                 return Clutter.EVENT_STOP;
             }
             if (btn_num === 1 || btn_num === 3) {
+                if (this._button?.menu?.isEmpty()) this._opts.on_menu_open?.(this._button?.menu);
                 this._button?.menu?.toggle();
                 return Clutter.EVENT_STOP;
             }
