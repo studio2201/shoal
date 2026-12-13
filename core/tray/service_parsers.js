@@ -107,7 +107,7 @@ export function summarize_sysupdate_state(host_ver, new_ver, features = []) {
         };
     }
     const feat_note = feat_list.length > 0
-        ? `${feat_list.length} feature${feat_list.length === 1 ? '' : 's'} available`
+        ? `System image is current (${feat_list.length} optional feature${feat_list.length === 1 ? '' : 's'})`
         : 'System image is current';
     return {
         needs_attention: false,
