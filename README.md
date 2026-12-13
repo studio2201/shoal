@@ -33,7 +33,7 @@ Derived from [Ubuntu AppIndicator and KStatusNotifierItem Support](https://githu
 
 ## Quick Install
 
-Download `shoal@studio2201.github.io.shell-extension.zip` from [**GitHub Releases (`v1.10.1`)**](https://github.com/studio2201/shoal/releases/latest):
+Download `shoal@studio2201.github.io.shell-extension.zip` from [**GitHub Releases (`v1.10.2`)**](https://github.com/studio2201/shoal/releases/latest):
 
 ```bash
 gnome-extensions install --force shoal@studio2201.github.io.shell-extension.zip
@@ -55,7 +55,7 @@ gnome-extensions prefs shoal@studio2201.github.io
 | **1. Tray & Panel** | Top Bar Position (`Right Box — Near Quick Settings`, `Center Box — Near Clock`, `Left Box — Near Activities`), Top Bar Order Index (`0–10`), Inline Tray Drawer hidden-item management & Reset Hidden Items, Hover Tooltips toggle, Compact Indicator Spacing toggle, Legacy XWayland System Tray (`Shell.TrayManager`) toggle, Middle-Click Action, Scroll Wheel Forwarding toggle, and **Reset to Shoal Defaults**. |
 | **2. Services** | Individual opt-in switches (`off` by default) for **Syncthing**, **GNOME OS Updates & Sysexts**, **Tailscale VPN**, **Podman Containers**, **Systemd Service Monitor** (with custom unit list), and **Caffeine Keep-Awake**. |
 | **3. Icons & Effects** | Icon Size Override (`0 = Auto`, `16–48 px`), Icon Opacity (`64–255`), Desaturation Toward Monochrome (`0–100%`), Icon Brightness Shift (`-100%` to `+100%`), Icon Contrast Shift (`-100%` to `+100%`), Attention Dot Badge toggle, Attention Accent Color picker, **Quick Color Presets**, and **Sync Color Across Suite**. |
-| **4. About & Support** | Release version (`v1.10.1`), `GPL-3.0-or-later` license & Ubuntu AppIndicator attribution, **Star Shoal on GitHub**, **Tuition, Not Coffee — Help send my daughter to college**, **Project Website**, and **Report an Issue**. |
+| **4. About & Support** | Release version (`v1.10.2`), `GPL-3.0-or-later` license & Ubuntu AppIndicator attribution, **Star Shoal on GitHub**, **Tuition, Not Coffee — Help send my daughter to college**, **Project Website**, and **Report an Issue**. |
 
 ---
 
