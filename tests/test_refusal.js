@@ -155,7 +155,7 @@ function verify_boundaries_and_invariants() {
         'Derived from Ubuntu AppIndicator Support', 'org.kde.StatusNotifierWatcher',
         'org.freedesktop.StatusNotifierWatcher', '[shoal] sni-refresh', '[shoal] dbusmenu-reload',
         '"51"', '"settings-schema": "org.gnome.shell.extensions.shoal"',
-        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.9.0', '"name": "Studio 2201: Shoal (System Tray)"',
+        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.9.1', '"name": "Studio 2201: Shoal (System Tray)"',
         'Sync Color Across Suite', 'sync_color_across_suite', 'BORDER_PRESETS',
         'this.unload_theme()', 'load_stylesheet(file)', 'Support &amp; Community',
         'NewMenu', 'NewIconThemePath', 'MAX_PATH_CACHE = 128', 'clear_icon_path_cache()',
@@ -186,7 +186,8 @@ function verify_tray_source_invariants() {
     assert(!ext.includes('unload_theme') && !watcher.includes('has_key(') && gs.includes('this.ext.delay()') &&
         gs.includes('this.ext.apply()') && watcher.indexOf('this.bus.destroy()') <
         watcher.lastIndexOf('this._unregister_item(key)') && watcher.indexOf('this._scale_factor = next_scale') <
-        watcher.indexOf('this._refresh_all_icons()') &&
+        watcher.indexOf('this._refresh_all_icons()') && watcher.indexOf('this._services = []') >= 0 &&
+        watcher.indexOf('this._services = []') < watcher.indexOf('new TrayDrawer') &&
         /ctx\.connect\('changed'[\s\S]{0,60}if \(this\._loading_theme\) return;/.test(watcher), 'watcher theme/bus');
     has(legacy, ['BUTTON_RELEASE', 'KEY_PRESS', 'SHIFT_MASK', 'entry.show_prefs === show_prefs', '_sync_effect(',
         'if (t === Clutter.EventType.KEY_RELEASE) tray_icon.click(event);', 'remove_child(tray_icon)'], 'legacy');

@@ -35,6 +35,7 @@ export class TrayWatcher {
         this._signals = [];
         this._items = new Map();
         this._owner_keys = new Map();
+        this._services = [];
         this._current_style = this._current_theme = null;
         this._loading_theme = false;
         this.load_theme();
