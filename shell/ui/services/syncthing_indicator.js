@@ -226,7 +226,7 @@ export function create_openclaw_popover(actor, on_submit, on_open) {
     Main.uiGroup.add_child(pop.actor);
     pop.actor.hide();
     Main.panel.menuManager.addMenu(pop);
-    const box = new St.BoxLayout({ vertical: true, style_class: 'shoal-oc-box' });
+    const box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'shoal-oc-box' });
     const attn_btn = new St.Button({ style_class: 'shoal-oc-attn', x_expand: true, visible: false });
     attn_btn.connect('clicked', on_open);
     const entry = new St.Entry({ hint_text: 'Ask or tell OpenClaw…', style_class: 'shoal-oc-entry', can_focus: true });
