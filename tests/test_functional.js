@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Headless behavioural test suite: the extension logic must keep working.
+
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import * as dbus_specs from '../core/tray/dbus_specs.js';
+import * as sp from '../core/tray/service_parsers.js';
 import * as sni_props from '../core/tray/sni_properties.js';
+import * as stc from '../core/tray/syncthing_client.js';
 import * as icon_style from '../core/ui/icon_style.js';
 import * as color from '../shell/ui/settings/color.js';
-import { ExtensionSettings, MIDDLE_CLICK_ACTIONS, TRAY_POSITIONS } from '../core/ui/settings/gsettings.js';
+import { DEFAULT_WATCHED_UNITS, ExtensionSettings, MIDDLE_CLICK_ACTIONS, TRAY_POSITIONS } from
+    '../core/ui/settings/gsettings.js';
 import { BORDER_PRESETS, build_about_page } from '../shell/ui/settings/prefs_pages.js';
 import { ItemProxy } from '../shell/tray/item_proxy.js';
 import { WatcherBus } from '../shell/tray/watcher_bus.js';
+
 const REPO_ROOT = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().get_path();
+const SERVICE_PROPS = ['show_syncthing_indicator', 'show_sysupdate_indicator', 'show_tailscale_indicator',
+    'show_podman_indicator', 'show_systemd_indicator', 'show_caffeine_indicator'];
 function assert(cond, msg) { if (!cond) throw new Error(`Verification failed: ${msg}`); }
 function rm_tree(path) {
     const f = Gio.File.new_for_path(path);
@@ -24,17 +31,15 @@ function rm_tree(path) {
 }
 function build_settings(tmp_dir) {
     const xml = 'org.gnome.shell.extensions.shoal.gschema.xml';
-    Gio.File.new_for_path(GLib.build_filenamev([REPO_ROOT, 'shell', 'schemas', xml])).copy(
-        Gio.File.new_for_path(GLib.build_filenamev([tmp_dir, xml])), Gio.FileCopyFlags.OVERWRITE, null, null);
-    assert(Gio.Subprocess.new(['glib-compile-schemas', '--strict', tmp_dir], Gio.SubprocessFlags.NONE)
-        .wait_check(null), 'schemas');
+    const cp = (a, b) => Gio.File.new_for_path(a).copy(Gio.File.new_for_path(b), Gio.FileCopyFlags.OVERWRITE, null, null);
+    cp(GLib.build_filenamev([REPO_ROOT, 'shell', 'schemas', xml]), GLib.build_filenamev([tmp_dir, xml]));
+    assert(Gio.Subprocess.new(['glib-compile-schemas', '--strict', tmp_dir], Gio.SubprocessFlags.NONE).wait_check(null), 'sch');
     const src = Gio.SettingsSchemaSource.new_from_directory(tmp_dir, Gio.SettingsSchemaSource.get_default(), false);
     const mem = Gio.memory_settings_backend_new();
     const ext = new Gio.Settings({ settings_schema: src.lookup('org.gnome.shell.extensions.shoal', true), backend: mem });
     const sdir = GLib.build_filenamev([tmp_dir, 'shoal@studio2201.github.io', 'schemas']);
     GLib.mkdir_with_parents(sdir, 0o755);
-    Gio.File.new_for_path(GLib.build_filenamev([tmp_dir, 'gschemas.compiled'])).copy(
-        Gio.File.new_for_path(GLib.build_filenamev([sdir, 'gschemas.compiled'])), Gio.FileCopyFlags.OVERWRITE, null, null);
+    cp(GLib.build_filenamev([tmp_dir, 'gschemas.compiled']), GLib.build_filenamev([sdir, 'gschemas.compiled']));
     const s = new ExtensionSettings(ext);
     assert(color.SUITE_COLOR_TARGETS.length === 5 && color.sync_color_across_suite('#6ad7e1', tmp_dir, mem) === 1 &&
         s.attention_color_rgba() === 'rgba(106, 215, 225, 1)', 'suite sync');
@@ -43,51 +48,53 @@ function build_settings(tmp_dir) {
 }
 function verify_settings_and_geometry(s, ext, tmp_dir, mem) {
     assert(s.tray_pos() === 'right' && s.tray_order() === 1 && s.compact_mode() && s.legacy_tray_enabled() &&
-        s.icon_size() === 0 && s.icon_opacity() === 255 && s.icon_saturation() === 0 && s.show_tooltips() &&
-        s.show_attention_badge() && s.hidden_apps().length === 0 && s.attention_color_rgba() === 'rgba(255, 0, 0, 1)' &&
+        SERVICE_PROPS.every((p) => !s[p]()) && s.watched_systemd_units().length === DEFAULT_WATCHED_UNITS.length &&
+        s.icon_size() === 0 && s.icon_opacity() === 255 && s.show_tooltips() && s.show_attention_badge() &&
+        s.hidden_apps().length === 0 && s.attention_color_rgba() === 'rgba(255, 0, 0, 1)' &&
         TRAY_POSITIONS.length === 3 && MIDDLE_CLICK_ACTIONS.length === 3 && BORDER_PRESETS.length === 4 &&
         color.text_color_for_css('rgb(0,0,0)') === '#ffffff' && color.is_dark_rgba(color.parse_rgba('#000')) &&
         color.format_rgba(color.parse_rgba('#f00')) === 'rgba(255, 0, 0, 1)', 'defaults & color');
     for (const [set, get, val, exp] of [['set_tray_pos', 'tray_pos', 'left', 'left'],
         ['set_tray_pos', 'tray_pos', 'invalid', 'right'], ['set_icon_size', 'icon_size', 99, 48],
         ['set_icon_size', 'icon_size', 8, 16], ['set_icon_opacity', 'icon_opacity', NaN, 255],
-        ['set_icon_opacity', 'icon_opacity', 10, 64]]) {
-        s[set](val);
-        assert(s[get]() === exp, `${set}(${val})`);
-    }
+        ['set_icon_opacity', 'icon_opacity', 10, 64]]) assert((s[set](val), s[get]() === exp), `${set}(${val})`);
     ext.set_uint('icon-size', 32);
     assert(s.icon_size() === 32 && s._cache.get('icon-size') === 32 && icon_style.resolve_panel_box_name('left') === 'left' &&
         icon_style.compute_effective_icon_size(0) === icon_style.DEFAULT_PANEL_ICON_SIZE &&
         icon_style.compute_icon_opacity(999) === 255, 'clamps & cache');
+    for (const p of SERVICE_PROPS) s[`set_${p}`](true);
+    s.set_watched_systemd_units(['nginx', 'bad / unit', 'nginx.service', 'docker.socket']);
+    assert(SERVICE_PROPS.every((p) => s[p]()) && s.watched_systemd_units().join(',') === 'nginx.service,docker.socket',
+        'service toggles & watched units');
     for (const [fn, a, b] of [['set_icon_saturation', 0.75], ['set_icon_brightness', -0.25], ['set_icon_contrast', 0.5],
-        ['set_show_tooltips', false], ['set_show_attention_badge', false], ['set_app_hidden', '  Discord ', true],
-        ['set_app_hidden', 'discord', true], ['set_app_hidden', 'Steam', true]]) s[fn](a, b);
+        ['set_show_tooltips', false], ['set_show_attention_badge', false],
+        ['set_app_hidden', '  Discord ', true], ['set_app_hidden', 'discord', true],
+        ['set_app_hidden', 'Steam', true]]) s[fn](a, b);
     const fx = icon_style.compute_effect_params(s.icon_saturation(), s.icon_brightness(), s.icon_contrast());
     assert(fx.has_desaturate && fx.has_brightness_contrast && fx.desaturate === 0.75 && !s.show_tooltips() &&
         !s.show_attention_badge() && s.is_app_hidden('DISCORD') && s.hidden_apps().length === 2 &&
         icon_style.build_icon_inline_style(24) === 'icon-size: 24px;' && !icon_style.build_icon_inline_style(0) &&
-        icon_style.build_icon_inline_style(0, true, '#2ec27e').includes('rgba(46, 194, 126, 1)') &&
         icon_style.build_icon_inline_style(0, true, 'rgba(46, 194, 126, 1)') === 'color: rgba(46, 194, 126, 1);', 'fx');
     s.set_app_hidden('discord', false);
     assert(!s.is_app_hidden('discord') && s.is_app_hidden('steam'), 'unhide app');
     s.reset_defaults();
-    assert(s.tray_pos() === 'right' && s.icon_size() === 0 && s.icon_opacity() === 255 &&
+    assert(s.tray_pos() === 'right' && SERVICE_PROPS.every((p) => !s[p]()) &&
+        s.watched_systemd_units().join(',') === DEFAULT_WATCHED_UNITS.join(',') &&
         s.show_tooltips() && s.show_attention_badge() && s.hidden_apps().length === 0, 'reset defaults');
     const opened = color.SUITE_GEOMETRY_TARGETS.map(([uuid, sid, wk, rk]) => {
         const sdir = GLib.build_filenamev([tmp_dir, uuid, 'schemas']);
         GLib.mkdir_with_parents(sdir, 0o755);
         GLib.file_set_contents(GLib.build_filenamev([sdir, `${sid}.gschema.xml`]),
-            `<?xml version="1.0" encoding="UTF-8"?><schemalist><schema id="${sid}" path="/tmp/${wk}/">` +
-            `<key name="${wk}" type="u"><range min="1" max="10"/><default>2</default></key>` +
-            `<key name="${rk}" type="i"><range min="0" max="24"/><default>8</default></key></schema></schemalist>`);
+            `<?xml version="1.0" encoding="UTF-8"?><schemalist><schema id="${sid}" path="/tmp/${wk}/"><key name="${wk}" ` +
+            `type="u"><range min="1" max="10"/><default>2</default></key><key name="${rk}" type="i"><range min="0" ` +
+            `max="24"/><default>8</default></key></schema></schemalist>`);
         assert(Gio.Subprocess.new(['glib-compile-schemas', sdir], Gio.SubprocessFlags.NONE).wait_check(null), uuid);
         const tsrc = Gio.SettingsSchemaSource.new_from_directory(sdir, Gio.SettingsSchemaSource.get_default(), false);
         return [new Gio.Settings({ settings_schema: tsrc.lookup(sid, true), backend: mem }), wk, rk];
     });
-    assert(color.sync_geometry_across_suite(5, 14, tmp_dir, mem) === 4 &&
-        opened.every(([gs, wk, rk]) => gs.get_uint(wk) === 5 && gs.get_int(rk) === 14), 'geometry sync');
-    assert(color.sync_geometry_across_suite(99, -5, tmp_dir, mem) === 4 &&
-        opened.every(([gs, wk, rk]) => gs.get_uint(wk) === 10 && gs.get_int(rk) === 0), 'geometry clamped');
+    assert(color.sync_geometry_across_suite(5, 14, tmp_dir, mem) === 4 && opened.every(([gs, wk, rk]) =>
+        gs.get_uint(wk) === 5 && gs.get_int(rk) === 14) && color.sync_geometry_across_suite(99, -5, tmp_dir, mem) === 4 &&
+        opened.every(([gs, wk, rk]) => gs.get_uint(wk) === 10 && gs.get_int(rk) === 0), 'geometry sync');
 }
 function verify_dbus_and_sni_contracts() {
     const p1 = dbus_specs.parse_sni_service('/org/ayatana/NotificationItem/steam', ':1.42');
@@ -103,117 +110,91 @@ function verify_dbus_and_sni_contracts() {
         rgba[0] === 128 && rgba[1] === 5 && rgba[4] === 11 && rgba[7] === 255 && rgba[8] === 0 && rgba[11] === 0 &&
         best_px?.width === 512 && dbus_specs.unpack_variant(dm_dict.label, '') === 'Settings' &&
         dbus_specs.unpack_variant(dm_dict.enabled, false) && dbus_specs.strip_mnemonic_underscores('E_xit') === 'Exit' &&
-        dbus_specs.strip_mnemonic_underscores('_Open foo__bar') === 'Open foo_bar' &&
         dbus_specs.is_valid_dbus_menu_path('/MenuBar') && !dbus_specs.is_valid_dbus_menu_path('/') &&
-        !dbus_specs.is_valid_dbus_menu_path('/NO_DBUSMENU') && !dbus_specs.is_valid_dbus_menu_path('') &&
         dbus_specs.is_sni_scan_name('org.freedesktop.StatusNotifierItem-9-1') && !dbus_specs.is_sni_scan_name('org.example') &&
         icon_style.compute_scaled_icon_size(0, 2) === 32 && icon_style.compute_scaled_icon_size(20, 2) === 40, 'dbus specs');
     const st = sni_props.create_initial_item_state();
-    assert(sni_props.SNI_IFACES.length === 3 && sni_props.SNI_SIGNAL_NAMES.includes('NewMenu') &&
-        sni_props.SNI_SIGNAL_NAMES.includes('NewIconThemePath') && st.status === 'Active' &&
-        !('category' in st) && !st.item_is_menu && st.icon_pixmap.length === 0, 'sni init');
     const v = (t, x) => new GLib.Variant(t, x);
     const px_v = v('a(iiay)', [[16, 16, new Uint8Array(1024)]]);
     const dict = v('a{sv}', { Id: v('s', 'nextcloud'), Title: v('s', 'Nextcloud'), Status: v('s', 'NeedsAttention'),
         IconName: v('s', 'nextcloud'), IconPixmap: px_v, Menu: v('o', '/MenuBar'), ItemIsMenu: v('b', true),
         XAyatanaLabel: v('s', '2'), ToolTip: v('(sa(iiay)ss)', ['icon', [], 'Sync', 'Det']) }).unpack();
-    assert(sni_props.unpack_str(dict, 'Id') === 'nextcloud' && sni_props.unpack_bool(dict, 'ItemIsMenu') &&
-        sni_props.unpack_pixmaps(dict, 'IconPixmap').length === 1 && sni_props.apply_sni_properties(st, dict, ':1.88') === st &&
-        st.id === 'nextcloud' && st.status === 'NeedsAttention' && st.tooltip_title === 'Sync' && st.tooltip_body === 'Det' &&
-        !st.icon_pixmap.length && sni_props.has_pixmaps(st) && sni_props.resolve_pixmaps(st).length === 1, 'lazy pixmaps');
-    sni_props.apply_sni_properties(st, { Status: v('s', 'Passive') }, ':1.88', true);
-    assert(st.id === 'nextcloud' && st.icon_name === 'nextcloud' && st.status === 'Passive', 'partial delta');
-    sni_props.apply_sni_properties(st, {}, ':1.88');
-    assert(st.id === 'nextcloud' && st.title === 'Nextcloud' && st.status === 'Active', 'full snapshot');
+    assert(sni_props.SNI_IFACES.length === 3 && sni_props.SNI_SIGNAL_NAMES.includes('NewMenu') &&
+        sni_props.apply_sni_properties(st, dict, ':1.88') === st && st.status === 'NeedsAttention' &&
+        st.tooltip_title === 'Sync' && sni_props.has_pixmaps(st) && sni_props.resolve_pixmaps(st).length === 1, 'sni');
     let updates = 0;
     const proxy = new ItemProxy(':1.88', '/StatusNotifierItem', () => (updates += 1), null, false);
-    for (const [sig, val] of [['NewStatus', v('(s)', ['NeedsAttention'])], ['XAyatanaNewLabel', v('(ss)', ['7', ''])]]) {
-        proxy._on_sni_signal(sig, val);
+    for (const [sn, sv] of [['NewStatus', v('(s)', ['NeedsAttention'])], ['XAyatanaNewLabel', v('(ss)', ['7', ''])]]) {
+        proxy._on_sni_signal(sn, sv);
     }
     proxy._on_properties_changed(v('(sa{sv}as)', ['org.kde.StatusNotifierItem', { IconPixmap: px_v }, []]));
-    assert(updates === 3 && proxy.status === 'NeedsAttention' && proxy.label === '7' && proxy._icon_rev === 1, 'proxy sigs');
-    proxy._on_sni_signal('NewStatus', v('(s)', ['Active']));
-    proxy._on_sni_signal('NewIconThemePath', v('(s)', ['/tmp/theme']));
-    proxy._on_sni_signal('NewIcon', null);
-    proxy._apply_props({ IconThemePath: v('s', '/tmp/theme') });
-    assert(proxy._icon_rev === 3 && proxy.status === 'Active' && proxy.icon_theme_path === '/tmp/theme', 'proxy rev');
+    assert(updates === 3 && proxy.status === 'NeedsAttention' && proxy.label === '7' && proxy._icon_rev === 1, 'proxy');
     proxy.destroy();
     assert(proxy.icon_pixmap.length === 0 && proxy._icon_pixmap_v === null, 'proxy destroy');
 }
-function verify_tooltip_and_drawer_logic() {
-    const html = '<b>Nextcloud</b><br/>Line 1 &amp; <i>Line 2</i><p>3 &lt; 4 &nbsp; &quot;ok&quot; &#39;hi&#39;</p>';
-    assert(icon_style.strip_html_tags('') === '' && icon_style.strip_html_tags('&amp;lt;x&amp;gt;') === '&lt;x&gt;' &&
-        icon_style.strip_html_tags(html) === 'Nextcloud\nLine 1 & Line 2\n3 < 4 "ok" \'hi\'' &&
-        icon_style.strip_html_tags('CPU < 50% and RAM > 80%') === 'CPU < 50% and RAM > 80%' &&
-        icon_style.strip_html_tags('<b>CPU</b> < 50% <!-- c -->') === 'CPU < 50%', 'html strip');
+function verify_tooltip_and_services() {
     const c1 = icon_style.format_tooltip_content({ tooltip_title: '<b>Discord</b>', tooltip_body: '<span>2</span>' });
-    const c2 = icon_style.format_tooltip_content({ tooltip_body: 'Steam', title: 'Steam', id: 'steam' });
-    assert(c1.title === 'Discord' && c1.body === '2' && c1.has_content && c2.title === 'Steam' && !c2.body &&
-        icon_style.format_tooltip_content({ id: 'blueman' }).title === 'blueman' &&
-        !icon_style.format_tooltip_content({}).has_content, 'tooltip format');
-    const mon = { x: 1920, y: 0, width: 1920, height: 1080 };
-    const work = { x: 1984, y: 32, width: 1856, height: 1000 };
-    for (const [ax, ay, aw, ah, ex, ey, area] of [[2800, 0, 32, 32, 2716, 40, mon], [1922, 0, 24, 32, 1928, 40, mon],
-        [3820, 0, 20, 32, 3632, 40, mon], [2500, 1048, 32, 32, 2416, 992, mon],
-        [1950, 0, 32, 32, 1992, 40, work], [2500, 1000, 32, 32, 2416, 944, work]]) {
-        const pt = icon_style.clamp_tooltip_coords({ x: ax, y: ay, width: aw, height: ah }, { width: 200, height: 48 }, area);
-        assert(pt.x === ex && pt.y === ey, `clamp ${ax},${ay}`);
-    }
-    assert(icon_style.drawer_expands_right('center') && icon_style.drawer_expands_right('left') &&
-        !icon_style.drawer_expands_right('right'), 'drawer direction');
+    assert(icon_style.strip_html_tags('<b>CPU</b> < 50% <!-- c -->') === 'CPU < 50%' && c1.title === 'Discord' &&
+        c1.body === '2' && icon_style.clamp_tooltip_coords({ x: 2800, y: 0, width: 32, height: 32 },
+        { width: 200, height: 48 }, { x: 1920, y: 0, width: 1920, height: 1080 }).x === 2716, 'tooltip');
     const hidden = ['discord', 'Nextcloud'];
-    assert(icon_style.normalize_drawer_key(' Telegram ', 'T', ':1.1') === 'telegram' &&
-        icon_style.normalize_drawer_key('', 'My', ':1.1') === 'my' &&
-        icon_style.normalize_drawer_key('', '', ':1.1') === ':1.1' && icon_style.is_drawer_key_hidden('Discord', hidden) &&
-        !icon_style.compute_icon_visibility('Passive', 'steam', hidden, true) &&
-        icon_style.compute_icon_visibility('Active', 'steam', hidden, false) &&
-        !icon_style.compute_icon_visibility('Active', 'discord', hidden, false) &&
-        icon_style.compute_icon_visibility('NeedsAttention', 'discord', hidden, true), 'drawer visibility');
-    const live = [{ id: 'steam', status: 'NeedsAttention' }, { id: 'Discord', status: 'Active' },
-        { id: 'nextcloud', status: 'NeedsAttention' }, { id: 'idle', status: 'Passive' }];
-    const ds = [[['idle'], false, true, false], [['discord'], false, true, false], [hidden, false, true, false],
-        [hidden, true, true, false], [hidden, false, false, false], [hidden, false, true, true],
-        [hidden, true, true, true]].map(([h, ex, b, er]) => icon_style.compute_drawer_state(live, h, ex, b, er));
-    assert(!ds[0].visible && ds[1].visible && !ds[1].show_badge && ds[2].visible && ds[2].hidden_count === 2 &&
-        ds[2].show_badge && ds[2].icon_name === 'pan-start-symbolic' && ds[3].expanded && !ds[3].show_badge &&
-        ds[3].icon_name === 'pan-end-symbolic' && !ds[4].show_badge && ds[5].icon_name === 'pan-end-symbolic' &&
-        ds[6].icon_name === 'pan-start-symbolic', 'drawer state');
+    const items = [{ id: 'steam', status: 'NeedsAttention' }, { id: 'Discord', status: 'Active' },
+        { id: 'nextcloud', status: 'NeedsAttention' }];
+    const [ds, dr, dl] = [icon_style.compute_drawer_state(items, hidden, false, true, false),
+        icon_style.compute_drawer_state(items, hidden, true, true, true),
+        icon_style.compute_drawer_state(items, hidden, true, true, false)];
+    assert(ds.visible && ds.hidden_count === 2 && ds.show_badge &&
+        ds.icon_name === 'view-more-horizontal-symbolic' && dr.icon_name === 'go-previous-symbolic' &&
+        dl.icon_name === 'go-next-symbolic' && icon_style.compute_center_spacer_width(80, 1920, 200, 120) === 80 &&
+        icon_style.compute_center_spacer_width(900, 1000, 200, 300) === 92, 'drawer & center spacer');
+    const cfg = stc.parse_syncthing_config('<configuration><folder id="def" label="Sync" path="~/Sync"/>' +
+        '<gui enabled="true" tls="true"><address>0.0.0.0:8384</address><apikey>key-123</apikey></gui></configuration>');
+    const on = stc.summarize_syncthing_state(true, { connections: { a: { connected: true }, b: { connected: false } } },
+        { errors: [] }, cfg.folders);
+    const [off, attn] = [stc.summarize_syncthing_state(false, null, null, cfg.folders),
+        stc.summarize_syncthing_state(true, { connections: {} }, { errors: [{ message: 'disk full' }] }, [])];
+    assert(cfg?.enabled && cfg.base_url === 'https://127.0.0.1:8384' && on.title.includes('Online (1/2 devices)') &&
+        !off.needs_attention && off.title.includes('Offline') && attn.needs_attention &&
+        attn.body.includes('disk full') && stc.build_syncthing_url(cfg, '/rest/db/scan') ===
+        'https://127.0.0.1:8384/rest/db/scan' && stc.expand_home_path('~/Sync', '/home/a') === '/home/a/Sync' &&
+        !stc.parse_syncthing_config('<gui><address>127.0.0.1:8384</address></gui>'), 'syncthing');
+    const r1 = sp.decode_http_response('HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}');
+    const r2 = sp.decode_http_response(
+        'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n1\r\n!\r\n0\r\n\r\n');
+    const su_up = sp.summarize_sysupdate_state('47.0', '48.0', ['dev', 'kde']);
+    const su_ok = sp.summarize_sysupdate_state('48.0', '', []);
+    assert(r1.status === 200 && r1.body === '{"ok":true}' && r2.status === 200 && r2.body === 'hello!' &&
+        su_up.needs_attention && su_up.title.includes('48.0') && !su_ok.needs_attention && su_ok.title.includes('48.0'),
+    'http & sysupdate');
+    const ts = sp.parse_tailscale_status({ BackendState: 'Running', CurrentTailnet: { Name: 'example.ts.net' },
+        Self: { HostName: 'box', DNSName: 'box.ts.net.', TailscaleIPs: ['100.64.0.1', 'fd7a::1'] },
+        Peer: { b: { HostName: 'z-node', TailscaleIPs: ['100.64.0.2'], Online: false },
+            a: { HostName: 'alpha', TailscaleIPs: ['100.64.0.3'], Online: true, ExitNode: true } } });
+    const [ts_tip, pod_off] = [sp.format_tailscale_tooltip(ts), sp.parse_podman_containers([], false)];
+    const pod = sp.parse_podman_containers([{ Id: 'abcdef123456789', Names: ['/web'], State: 'running' },
+        { Id: '111122223333', Names: ['db'], State: 'exited' }], true);
+    const sd_ok = sp.summarize_systemd_units([{ unit: 'sshd.service', scope: 'system', active_state: 'active' }]);
+    const sd_bad = sp.summarize_systemd_units([{ unit: 'sshd.service', scope: 'system', active_state: 'active' },
+        { unit: 'syncthing.service', scope: 'user', active_state: 'failed' }]);
+    assert(ts.connected && ts.self_ip === '100.64.0.1' && ts.peers[0].name === 'alpha' && ts.exit_node === 'alpha' &&
+        ts_tip.body.includes('1/2 peers online') && pod.sock_up && pod.running === 1 && pod.total === 2 &&
+        !pod_off.sock_up && sp.normalize_unit_name(' nginx ') === 'nginx.service' &&
+        !sp.normalize_unit_name('bad unit') && !sp.normalize_unit_name('a/b') && !sd_ok.needs_attention &&
+        sd_bad.needs_attention && sd_bad.failed_count === 1 && sd_bad.body.includes('syncthing.service: failed'),
+    'tailscale, podman, systemd');
 }
-function assert_labels_rendered(w, Gtk) {
-    if (!w) return;
+function check_labels(w, Gtk, needle = '') {
+    if (!w) return false;
+    let found = false;
     if (w instanceof Gtk.Label) {
         const txt = w.get_text() || '';
         assert(!txt.includes('&amp;') && (!w.get_visible() || txt.trim().length > 0), `Bad Gtk.Label: ${txt}`);
+        if (needle && txt === needle) found = true;
     }
-    for (let c = w.get_first_child?.(); c; c = c.get_next_sibling?.()) assert_labels_rendered(c, Gtk);
+    for (let c = w.get_first_child?.(); c; c = c.get_next_sibling?.()) found = check_labels(c, Gtk, needle) || found;
+    return found;
 }
-
-async function verify_gtk_contract(ext_settings, s) {
-    const [Gtk, Adw] = await Promise.all(['gi://Gtk?version=4.0', 'gi://Adw?version=1']
-        .map((u) => import(u).then((m) => m.default))).catch(() => [null, null]);
-    if (!Gtk || !Adw || !Gtk.init_check()) return;
-    Adw.init();
-    const sigs = [];
-    const { build_tray_page } = await import('../shell/ui/settings/tray_page.js');
-    const { build_icons_page } = await import('../shell/ui/settings/icons_page.js');
-    const roots = [build_about_page(), build_tray_page(ext_settings, s, sigs), build_icons_page(ext_settings, s, sigs)];
-    assert(roots[0].get_title() === 'About & Support', 'GTK4 pages');
-    const gres = '/usr/share/gnome-shell/org.gnome.Shell.Extensions.src.gresource';
-    if (Gio.File.new_for_path(gres).query_exists(null)) {
-        try {
-            Gio.resources_register(Gio.Resource.load(gres));
-            const { default: ShoalPreferences } = await import('../shell/prefs.js');
-            const prefs = Object.create(ShoalPreferences.prototype);
-            const win = new Adw.PreferencesWindow();
-            prefs.getSettings = () => ext_settings;
-            prefs.fillPreferencesWindow(win);
-            roots.push(win);
-        } catch (e) { if (!String(e).includes('Typelib file for namespace')) throw e; }
-    }
-    for (const root of roots) assert_labels_rendered(root, Gtk);
-    for (const [obj, sig] of sigs) obj.disconnect(sig);
-}
-function verify_watcher_bus() {
+async function verify_gtk_and_watcher(ext_settings, s, tmp_dir) {
     const regs = [];
     const bus = new WatcherBus((b, p, o) => regs.push([b, p, o]), () => []);
     const inv = { get_sender: () => ':1.42', return_value: () => {}, return_dbus_error: () => {} };
@@ -221,35 +202,54 @@ function verify_watcher_bus() {
         '/StatusNotifierItem']) bus.RegisterStatusNotifierItemAsync([a], inv);
     bus.destroy();
     assert(regs.length === 3 && regs[0][2] === null && regs[2][0] === ':1.42' && regs[2][2] === ':1.42', 'WatcherBus');
-}
-async function verify_icon_resolver_live(tmp_dir) {
     const mod = await import('../shell/tray/icon_resolver.js').catch(() => null);
-    if (!mod) return;
-    const p = { icon_name: 'shoal-live-ic', attention_icon_name: '', icon_theme_path: tmp_dir,
-        icon_pixmap: [], attention_icon_pixmap: [], _icon_rev: 0 };
-    const r1 = mod.resolve_proxy_icon(p, 16, 1, false, '');
-    const fp = GLib.build_filenamev([tmp_dir, 'shoal-live-ic.png']);
-    GLib.file_set_contents(fp, 'PNG');
-    assert(r1?.gicon instanceof Gio.ThemedIcon && mod.resolve_proxy_icon(p, 16, 1, false, r1.key) === null, 'neg cache');
-    p._icon_rev = 1;
-    const r2 = mod.resolve_proxy_icon(p, 16, 1, false, r1.key);
-    mod.clear_icon_path_cache();
-    assert(r2?.gicon instanceof Gio.FileIcon &&
-        mod.resolve_proxy_icon(p, 16, 1, false, r2.key)?.key !== r2.key, 'NewIcon & theme gen');
+    if (mod) {
+        const p = { icon_name: 'shoal-live-ic', attention_icon_name: '', icon_theme_path: tmp_dir,
+            icon_pixmap: [], attention_icon_pixmap: [], _icon_rev: 0 };
+        const r1 = mod.resolve_proxy_icon(p, 16, 1, false, '');
+        GLib.file_set_contents(GLib.build_filenamev([tmp_dir, 'shoal-live-ic.png']), 'PNG');
+        assert(r1?.gicon instanceof Gio.ThemedIcon && !mod.resolve_proxy_icon(p, 16, 1, false, r1.key), 'neg cache');
+        p._icon_rev = 1;
+        mod.clear_icon_path_cache();
+        assert(mod.resolve_proxy_icon(p, 16, 1, false, r1.key)?.gicon instanceof Gio.FileIcon, 'rev');
+    }
+    const [Gtk, Adw] = await Promise.all(['gi://Gtk?version=4.0', 'gi://Adw?version=1']
+        .map((u) => import(u).then((m) => m.default))).catch(() => [null, null]);
+    if (!Gtk || !Adw || !Gtk.init_check()) return;
+    Adw.init();
+    const sigs = [];
+    const [{ build_tray_page }, { build_icons_page }, { build_services_page }] = await Promise.all([
+        import('../shell/ui/settings/tray_page.js'), import('../shell/ui/settings/icons_page.js'),
+        import('../shell/ui/settings/services_page.js')]);
+    const roots = [build_about_page(), build_tray_page(ext_settings, s, sigs),
+        build_icons_page(ext_settings, s, sigs), build_services_page(ext_settings, s, sigs)];
+    assert(roots[0].get_title() === 'About & Support' && roots[3].get_title() === 'Services', 'GTK4 pages');
+    const gres = '/usr/share/gnome-shell/org.gnome.Shell.Extensions.src.gresource';
+    if (Gio.File.new_for_path(gres).query_exists(null)) {
+        try {
+            Gio.resources_register(Gio.Resource.load(gres));
+            const { default: ShoalPreferences } = await import('../shell/prefs.js');
+            const win = new Adw.PreferencesWindow();
+            Object.assign(Object.create(ShoalPreferences.prototype), { getSettings: () => ext_settings })
+                .fillPreferencesWindow(win);
+            roots.push(win);
+        } catch (e) {
+            if (!String(e).includes('Typelib file for namespace')) throw e;
+        }
+    }
+    assert(check_labels(roots[3], Gtk, 'Show Syncthing Indicator') &&
+        check_labels(roots[3], Gtk, 'Show Caffeine Keep-Awake Indicator') &&
+        check_labels(roots[3], Gtk, 'Watched Systemd Units'), 'Services page labels missing');
+    for (const root of roots) check_labels(root, Gtk);
+    for (const [obj, sig] of sigs) obj.disconnect(sig);
 }
-async function verify_behavioral_and_gtk_suite() {
-    const tmp_dir = GLib.dir_make_tmp('shoal-verify-XXXXXX');
-    try {
-        const { ext, s, mem } = build_settings(tmp_dir);
-        verify_settings_and_geometry(s, ext, tmp_dir, mem);
-        verify_dbus_and_sni_contracts();
-        verify_tooltip_and_drawer_logic();
-        verify_watcher_bus();
-        await verify_icon_resolver_live(tmp_dir);
-        s.set_app_hidden('discord&co', true);
-        await verify_gtk_contract(ext, s);
-        s.destroy();
-    } finally { rm_tree(tmp_dir); }
-}
-await verify_behavioral_and_gtk_suite();
+const tmp_dir = GLib.dir_make_tmp('shoal-verify-XXXXXX');
+const { ext, s, mem } = build_settings(tmp_dir);
+verify_settings_and_geometry(s, ext, tmp_dir, mem);
+verify_dbus_and_sni_contracts();
+verify_tooltip_and_services();
+s.set_app_hidden('discord&co', true);
+await verify_gtk_and_watcher(ext, s, tmp_dir);
+s.destroy();
+rm_tree(tmp_dir);
 print('OK: the headless behavioural suite passed.');

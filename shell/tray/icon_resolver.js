@@ -8,7 +8,9 @@ import Gio from 'gi://Gio';
 import St from 'gi://St';
 import { argb32_to_rgba, select_best_pixmap } from '../../core/tray/dbus_specs.js';
 import { has_pixmaps, resolve_pixmaps } from '../../core/tray/sni_properties.js';
-import { compute_effect_params } from '../../core/ui/icon_style.js';
+import {
+    build_icon_inline_style, compute_effect_params, compute_effective_icon_size, compute_icon_opacity,
+} from '../../core/ui/icon_style.js';
 
 const ICON_EXTS = Object.freeze(['', '.svg', '.png', '.xpm']);
 const ICON_SUBDIRS = Object.freeze([
@@ -167,4 +169,80 @@ export function apply_icon_effects(actor, fx_state, settings) {
             e.set_contrast(fx.contrast);
         },
     );
+}
+
+export function create_indicator_stack(fallback_icon_name = 'application-x-executable-symbolic', gicon = null) {
+    const box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
+    const stack = new St.Widget({ layout_manager: new Clutter.BinLayout() });
+    const icon = new St.Icon({
+        gicon, fallback_icon_name, style_class: 'system-status-icon shoal-indicator-icon',
+        x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
+    });
+    const attn_dot = new St.Widget({
+        style_class: 'shoal-attention-dot', visible: false, x_expand: true, y_expand: true,
+        x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START,
+    });
+    stack.add_child(icon);
+    stack.add_child(attn_dot);
+    box.add_child(stack);
+    return { box, icon, attn_dot };
+}
+
+export function apply_indicator_visuals(btn, icon, attn_dot, fx_state, settings, is_attn) {
+    if (!btn || !icon || !settings) return;
+    if (settings.compact_mode()) btn.add_style_class_name('shoal-indicator-compact');
+    else btn.remove_style_class_name('shoal-indicator-compact');
+    if (is_attn) btn.add_style_class_name('shoal-indicator-attention');
+    else btn.remove_style_class_name('shoal-indicator-attention');
+    const raw_sz = settings.icon_size();
+    icon.icon_size = raw_sz > 0 ? compute_effective_icon_size(raw_sz) : -1;
+    const attn_color = is_attn ? settings.attention_color_rgba() : '';
+    icon.style = build_icon_inline_style(raw_sz, is_attn, attn_color);
+    icon.opacity = compute_icon_opacity(settings.icon_opacity());
+    const show_badge = Boolean(is_attn && settings.show_attention_badge());
+    attn_dot.visible = show_badge;
+    attn_dot.style = show_badge ? `background-color: ${attn_color};` : '';
+    apply_icon_effects(icon, fx_state, settings);
+}
+
+export function animate_drawer_visibility(actor, should_show, expand_right, animate = false) {
+    if (!actor || actor._destroyed) return;
+    const bin = actor.container ?? actor;
+    bin.remove_all_transitions();
+    actor.remove_all_transitions();
+    if (!animate || !bin.mapped) {
+        Object.assign(bin, { clip_to_allocation: false, width: -1 });
+        Object.assign(actor, { visible: should_show, opacity: 255, translation_x: 0 });
+        return;
+    }
+    const resting = bin.width < 0 && !bin.clip_to_allocation && actor.opacity === 255 && actor.translation_x === 0;
+    if (should_show === Boolean(actor.visible) && resting) return;
+    if (should_show) {
+        const cur_w = actor.visible && bin.width >= 0 ? bin.width : 0;
+        bin.width = -1;
+        actor.visible = true;
+        const nat_w = Math.max(16, Math.ceil(actor.get_preferred_width(-1)[1]));
+        Object.assign(bin, { clip_to_allocation: true, width: cur_w });
+        if (cur_w === 0) Object.assign(actor, { opacity: 0, translation_x: expand_right ? -nat_w : nat_w });
+        bin.ease({ width: nat_w, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onComplete: () => !actor._destroyed && Object.assign(bin, { clip_to_allocation: false, width: -1 }) });
+        actor.ease({ opacity: 255, translation_x: 0, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+        return;
+    }
+    if (!actor.visible) {
+        Object.assign(bin, { clip_to_allocation: false, width: -1 });
+        Object.assign(actor, { opacity: 255, translation_x: 0 });
+        return;
+    }
+    const cur_w = bin.width >= 0 ? bin.width : null;
+    bin.width = -1;
+    const nat_w = Math.max(16, Math.ceil(actor.get_preferred_width(-1)[1]));
+    Object.assign(bin, { clip_to_allocation: true, width: cur_w ?? nat_w });
+    bin.ease({ width: 0, duration: 140, mode: Clutter.AnimationMode.EASE_IN_QUAD });
+    actor.ease({ opacity: 0, translation_x: expand_right ? -nat_w : nat_w, duration: 140,
+        mode: Clutter.AnimationMode.EASE_IN_QUAD, onComplete: () => {
+            if (actor._destroyed) return;
+            Object.assign(actor, { visible: false, opacity: 255, translation_x: 0 });
+            Object.assign(bin, { clip_to_allocation: false, width: -1 });
+        } });
 }

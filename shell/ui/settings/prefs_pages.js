@@ -41,7 +41,7 @@ function add_header_group(page, version_name) {
         title: 'Shoal Release Version',
         subtitle: 'Zero-subprocess, zero-telemetry StatusNotifierWatcher extension for GNOME Shell',
     });
-    const clean_ver = String(version_name || '1.8.2').replace(/^v/, '');
+    const clean_ver = String(version_name || '1.9.0').replace(/^v/, '');
     ver_row.add_suffix(new Gtk.Label({
         label: `v${clean_ver}`, valign: Gtk.Align.CENTER, css_classes: ['monospace'],
     }));
@@ -95,7 +95,7 @@ function add_support_group(page) {
     page.add(support_group);
 }
 
-export function build_about_page(version_name = 'v1.8.2') {
+export function build_about_page(version_name = 'v1.9.0') {
     const page = new Adw.PreferencesPage({
         title: 'About & Support',
         icon_name: 'help-about-symbolic',

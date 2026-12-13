@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Optional native Syncthing top-bar indicator with async Soup polling and systemd controls.
+
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+import Soup from 'gi://Soup';
+import * as stc from '../../../core/tray/syncthing_client.js';
+import { disconnect_signal, launch_uri_async, populate_syncthing_menu } from '../../tray/menu_builder.js';
+import { ServiceButton, systemd_unit_action_async } from './service_base.js';
+
+const DECODER = new TextDecoder('utf-8');
+
+function read_text_async(path, cancel) {
+    return new Promise((resolve) => Gio.File.new_for_path(path).load_contents_async(cancel, (file, res) => {
+        if (cancel.is_cancelled()) return resolve(null);
+        try {
+            const [ok, bytes] = file.load_contents_finish(res);
+            return resolve(ok && bytes ? DECODER.decode(bytes) : null);
+        } catch (_err) {
+            return resolve(null);
+        }
+    }));
+}
+
+export class SyncthingIndicator {
+    constructor(settings, extension, extras = {}) {
+        this._settings = settings;
+        this._extension = extension;
+        this._session = this._config = null;
+        this._destroyed = false;
+        this._btn = new ServiceButton(settings, extension, {
+            drawer_key: 'syncthing',
+            area_id: 'shoal-syncthing',
+            title: 'Syncthing',
+            icon_file: 'shoal-syncthing-symbolic.svg',
+            fallback_icon: 'emblem-synchronizing-symbolic',
+            default_summary: stc.summarize_syncthing_state(false, null, null, []),
+            is_enabled: (s) => s.show_syncthing_indicator(),
+            on_init: () => {
+                this._session = new Soup.Session({ timeout: 5 });
+                this._load_config_and_poll();
+            },
+            on_teardown: () => {
+                this._session?.abort();
+                this._session = this._config = null;
+            },
+            on_menu_open: (menu) => this._rebuild_menu(menu),
+        }, extras);
+    }
+
+    get active() { return this._btn.active; }
+    get container() { return this._btn.container; }
+    get button_actor() { return this._btn.button_actor; }
+    get_drawer_key() { return this._btn.get_drawer_key(); }
+    sync_icon_size() { this._btn.sync_icon_size(); }
+    get_drawer_item() { return this._btn.get_drawer_item(); }
+    sync_enabled() { this._btn.sync_enabled(); }
+    sync_visibility(animate = false) { this._btn.sync_visibility(animate); }
+    apply_visual_style() { this._btn.apply_visual_style(); }
+
+    _schedule_poll(delay_ms) {
+        this._btn.schedule_poll(delay_ms, (cancel) => {
+            if (!this._config || this._btn.summary.state === 'offline') this._load_config_and_poll();
+            else this._poll_rest(cancel);
+        });
+    }
+
+    async _load_config_and_poll() {
+        const cancel = this._btn.cancel;
+        if (!cancel || cancel.is_cancelled() || this._destroyed || !this._btn.active) return;
+        let text = null;
+        for (const base of [GLib.get_user_state_dir(), GLib.get_user_config_dir()]) {
+            text = await read_text_async(GLib.build_filenamev([base, 'syncthing', 'config.xml']), cancel);
+            if (text || cancel.is_cancelled() || this._destroyed) break;
+        }
+        if (cancel.is_cancelled() || this._destroyed || !this._btn.active) return;
+        const cfg = stc.parse_syncthing_config(text);
+        if (!cfg || !cfg.enabled) {
+            this._config = null;
+            this._btn.set_summary(stc.summarize_syncthing_state(false, null, null, []));
+            this._schedule_poll(30000);
+            return;
+        }
+        this._config = cfg;
+        await this._poll_rest(cancel);
+    }
+
+    _soup_json(method, path, cancel) {
+        return new Promise((resolve) => {
+            if (!this._session || !this._config || !cancel || cancel.is_cancelled() || this._destroyed) {
+                return resolve(null);
+            }
+            const msg = Soup.Message.new(method, stc.build_syncthing_url(this._config, path));
+            if (!msg) return resolve(null);
+            msg.get_request_headers().append('X-API-Key', this._config.api_key);
+            const cid = this._config.tls && this._config.is_loopback
+                ? msg.connect('accept-certificate', () => true)
+                : 0;
+            return this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, cancel, (sess, res) => {
+                if (cid) disconnect_signal(msg, cid);
+                if (cancel.is_cancelled() || this._destroyed) return resolve(null);
+                try {
+                    const bytes = sess.send_and_read_finish(res);
+                    const st = msg.get_status();
+                    if (st < 200 || st >= 300 || !bytes) return resolve(null);
+                    return resolve(JSON.parse(DECODER.decode(bytes.get_data()) || '{}'));
+                } catch (_err) {
+                    return resolve(null);
+                }
+            });
+        });
+    }
+
+    async _poll_rest(cancel) {
+        if (!cancel || cancel.is_cancelled() || this._destroyed || !this._btn.active || !this._config) return;
+        const [conn, err] = await Promise.all([
+            this._soup_json('GET', '/rest/system/connections', cancel),
+            this._soup_json('GET', '/rest/system/error', cancel),
+        ]);
+        if (cancel.is_cancelled() || this._destroyed || !this._btn.active) return;
+        const online = conn !== null;
+        this._btn.set_summary(stc.summarize_syncthing_state(online, conn, err, this._config?.folders));
+        this._schedule_poll(online ? 10000 : 30000);
+    }
+
+    _rebuild_menu(menu) {
+        if (!menu || this._destroyed) return;
+        populate_syncthing_menu(menu, this._btn.summary, this._config, {
+            extension: this._extension,
+            settings: this._settings,
+            drawer_key: 'syncthing',
+            on_open_folder: (raw) => {
+                const p = stc.expand_home_path(raw, GLib.get_home_dir());
+                if (p) launch_uri_async(Gio.File.new_for_path(p).get_uri(), this._btn.cancel);
+            },
+            on_open_ui: () => launch_uri_async(this._config?.base_url, this._btn.cancel),
+            on_rescan: () => this._soup_json('POST', '/rest/db/scan', this._btn.cancel).then(() => {
+                if (this._btn.cancel && !this._btn.cancel.is_cancelled() && !this._destroyed) {
+                    this._schedule_poll(1200);
+                }
+            }),
+            on_systemd: (op) => systemd_unit_action_async(false, 'syncthing.service', op, this._btn.cancel, () => {
+                if (this._btn.cancel && !this._btn.cancel.is_cancelled() && !this._destroyed) {
+                    this._schedule_poll(1200);
+                }
+            }),
+        });
+    }
+
+    destroy() {
+        if (this._destroyed) return;
+        this._destroyed = true;
+        this._btn.destroy();
+        this._settings = this._extension = this._session = this._config = null;
+    }
+}

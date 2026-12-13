@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pure Syncthing XML config parser, URL builder, path expander, and REST state summarizer.
+
+function decode_xml_entities(raw) {
+    if (typeof raw !== 'string' || !raw) return '';
+    return raw
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;|&apos;|&#x27;/g, "'")
+        .replace(/&amp;/g, '&');
+}
+
+function read_attr(attrs, name) {
+    if (!attrs) return '';
+    const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
+    const match = attrs.match(re);
+    return decode_xml_entities((match?.[1] ?? match?.[2] ?? '').trim());
+}
+
+function normalize_gui_address(raw_addr) {
+    const clean = decode_xml_entities(String(raw_addr || '')).trim();
+    if (!clean || clean.startsWith('/') || clean.startsWith('unix://')) return null;
+    let host = '';
+    let port_str = '';
+    if (clean.startsWith('[')) {
+        const idx = clean.indexOf(']:');
+        if (idx < 0) return null;
+        host = clean.slice(0, idx + 1);
+        port_str = clean.slice(idx + 2);
+    } else {
+        const idx = clean.lastIndexOf(':');
+        if (idx <= 0) return null;
+        host = clean.slice(0, idx);
+        port_str = clean.slice(idx + 1);
+    }
+    if (!/^\d{1,5}$/.test(port_str)) return null;
+    const port = Number(port_str);
+    if (port < 1 || port > 65535) return null;
+    const norm_host = host === '0.0.0.0' || host === '[::]' ? '127.0.0.1' : host;
+    const bare = norm_host.startsWith('[') && norm_host.endsWith(']')
+        ? norm_host.slice(1, -1)
+        : norm_host;
+    const lower = bare.toLowerCase();
+    const is_loopback = lower === 'localhost' || lower === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(lower);
+    return { address: `${norm_host}:${port}`, is_loopback };
+}
+
+function parse_folders(xml_text) {
+    const folders = [];
+    const seen = new Set();
+    const re = /<folder\b([^>]*)>/gi;
+    let match;
+    while ((match = re.exec(xml_text)) !== null) {
+        const attrs = match[1];
+        const id = read_attr(attrs, 'id');
+        const label = read_attr(attrs, 'label');
+        const path = read_attr(attrs, 'path');
+        if (!id && !path) continue;
+        const key = `${id}\0${path}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        folders.push({ id, label: label || id || path, path });
+    }
+    return folders;
+}
+
+export function build_syncthing_url(cfg, path = '') {
+    if (!cfg || (!cfg.base_url && !cfg.address)) return '';
+    const base = cfg.base_url || `${cfg.tls ? 'https' : 'http'}://${cfg.address}`;
+    const clean_base = base.replace(/\/+$/, '');
+    if (!path) return clean_base;
+    const clean_path = path.startsWith('/') ? path : `/${path}`;
+    return `${clean_base}${clean_path}`;
+}
+
+export function parse_syncthing_config(xml_text) {
+    if (typeof xml_text !== 'string' || !xml_text) return null;
+    const gui_match = xml_text.match(/<gui\b([^>]*)>([\s\S]*?)<\/gui>/i);
+    if (!gui_match) return null;
+    const attrs = gui_match[1] || '';
+    const body = gui_match[2] || '';
+    const addr_match = body.match(/<address>([\s\S]*?)<\/address>/i);
+    const key_match = body.match(/<apikey>([\s\S]*?)<\/apikey>/i);
+    const norm = normalize_gui_address(addr_match?.[1] || '');
+    const api_key = decode_xml_entities((key_match?.[1] || '').trim());
+    if (!norm || !api_key) return null;
+    const enabled = read_attr(attrs, 'enabled').toLowerCase() !== 'false';
+    const tls = read_attr(attrs, 'tls').toLowerCase() === 'true';
+    const base_url = build_syncthing_url({ tls, address: norm.address });
+    const folders = parse_folders(xml_text);
+    return {
+        enabled,
+        tls,
+        address: norm.address,
+        base_url,
+        api_key,
+        is_loopback: norm.is_loopback,
+        folders,
+    };
+}
+
+export function expand_home_path(raw_path, home_dir = '') {
+    if (typeof raw_path !== 'string') return '';
+    const trimmed = raw_path.trim();
+    if (!trimmed) return '';
+    const home = typeof home_dir === 'string' ? home_dir.replace(/\/+$/, '') : '';
+    if (trimmed === '~') return home || '~';
+    if (trimmed.startsWith('~/')) return home ? `${home}/${trimmed.slice(2)}` : trimmed;
+    return trimmed;
+}
+
+export function summarize_syncthing_state(online, conn_json = null, err_json = null, folders = []) {
+    const folder_count = Array.isArray(folders) ? folders.length : 0;
+    const folder_note = folder_count > 0
+        ? `${folder_count} synced folder${folder_count === 1 ? '' : 's'}`
+        : 'Connected and idle';
+    if (!online) {
+        return {
+            state: 'offline',
+            needs_attention: false,
+            connected: 0,
+            total: 0,
+            errors: 0,
+            title: 'Syncthing · Offline',
+            body: folder_count > 0 ? folder_note : 'Service is not running',
+        };
+    }
+    const conns = conn_json?.connections && typeof conn_json.connections === 'object'
+        ? Object.values(conn_json.connections)
+        : [];
+    const total = conns.length;
+    const connected = conns.filter((c) => Boolean(c?.connected)).length;
+    const err_list = Array.isArray(err_json?.errors) ? err_json.errors : [];
+    const errors = err_list.length;
+    if (errors > 0) {
+        const first_msg = typeof err_list[0]?.message === 'string' ? err_list[0].message.trim() : '';
+        const err_label = `${errors} error${errors === 1 ? '' : 's'}`;
+        return {
+            state: 'attention',
+            needs_attention: true,
+            connected,
+            total,
+            errors,
+            title: 'Syncthing · Online · Attention',
+            body: first_msg ? `${err_label} — ${first_msg}` : `${err_label} (${connected}/${total} devices)`,
+        };
+    }
+    return {
+        state: 'online',
+        needs_attention: false,
+        connected,
+        total,
+        errors: 0,
+        title: `Syncthing · Online (${connected}/${total} devices)`,
+        body: folder_note,
+    };
+}

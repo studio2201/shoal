@@ -6,6 +6,7 @@ import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/
 import { ExtensionSettings } from '../core/ui/settings/gsettings.js';
 import { build_icons_page } from './ui/settings/icons_page.js';
 import { build_about_page } from './ui/settings/prefs_pages.js';
+import { build_services_page } from './ui/settings/services_page.js';
 import { build_tray_page } from './ui/settings/tray_page.js';
 
 export default class ShoalPreferences extends ExtensionPreferences {
@@ -16,6 +17,7 @@ export default class ShoalPreferences extends ExtensionPreferences {
         window.set_default_size(760, 680);
         window.add(build_tray_page(ext_settings, settings, signals));
         window.add(build_icons_page(ext_settings, settings, signals));
+        window.add(build_services_page(ext_settings, settings, signals));
         window.add(build_about_page(this.metadata?.['version-name']));
         const cleanup = () => {
             for (const [obj, sig] of signals) obj.disconnect(sig);

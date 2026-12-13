@@ -8,11 +8,12 @@ import St from 'gi://St';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import { is_valid_dbus_menu_path } from '../../core/tray/dbus_specs.js';
 import {
-    build_icon_inline_style, compute_effective_icon_size, compute_icon_opacity,
-    compute_icon_visibility, normalize_drawer_key,
+    compute_effective_icon_size, compute_icon_visibility, drawer_expands_right, normalize_drawer_key,
 } from '../../core/ui/icon_style.js';
 import { DBusMenuClient } from './dbus_menu.js';
-import { apply_icon_effects, resolve_proxy_icon } from './icon_resolver.js';
+import {
+    animate_drawer_visibility, apply_indicator_visuals, resolve_proxy_icon,
+} from './icon_resolver.js';
 import {
     append_shoal_menu_items, close_all_submenus, close_submenu_descendants,
     disconnect_signal, track_open_submenu,
@@ -100,13 +101,19 @@ class ShoalPanelIcon extends PanelMenu.Button {
         };
     }
 
-    sync_visibility() {
-        if (!this.proxy || !this.settings) return;
-        this.visible = compute_icon_visibility(
+    should_be_visible() {
+        return Boolean(this.proxy && this.settings && compute_icon_visibility(
             this.proxy.status || 'Active', this.get_drawer_key(),
             this.settings.hidden_apps(), Boolean(this.drawer?.expanded),
-        );
-        if (!this.visible) this.tooltip?.hide(this);
+        ));
+    }
+
+    sync_visibility(animate = false) {
+        if (!this.proxy || !this.settings) return;
+        const next = this.should_be_visible();
+        this._shoal_target_vis = next;
+        animate_drawer_visibility(this, next, drawer_expands_right(this.settings.tray_pos()), animate);
+        if (!next) this.tooltip?.hide(this);
     }
 
     sync_from_proxy() {
@@ -116,7 +123,6 @@ class ShoalPanelIcon extends PanelMenu.Button {
         const is_attn = status === 'NeedsAttention';
         if (is_attn) this.add_style_class_name('shoal-indicator-attention');
         else this.remove_style_class_name('shoal-indicator-attention');
-
         this.accessible_name = this.proxy.tooltip_title || this.proxy.title || this.proxy.id || 'Shoal Indicator';
         const lbl = this.proxy.label || '';
         this._label.text = lbl;
@@ -126,7 +132,6 @@ class ShoalPanelIcon extends PanelMenu.Button {
         this._sync_dbus_menu();
         this.tooltip?.update_for_actor(this, () => this._tooltip_data());
     }
-
     sync_icon_size() {
         if (!this.proxy || !this.settings) return;
         const is_attn = (this.proxy.status || 'Active') === 'NeedsAttention';
@@ -147,18 +152,9 @@ class ShoalPanelIcon extends PanelMenu.Button {
     }
 
     apply_visual_style(is_attn = (this.proxy?.status === 'NeedsAttention')) {
-        if (!this.settings || !this._icon) return;
-        if (this.settings.compact_mode()) this.add_style_class_name('shoal-indicator-compact');
-        else this.remove_style_class_name('shoal-indicator-compact');
-        const raw_sz = this.settings.icon_size();
-        this._icon.icon_size = raw_sz > 0 ? compute_effective_icon_size(raw_sz) : -1;
-        const attn_color = is_attn ? this.settings.attention_color_rgba() : '';
-        this._icon.style = build_icon_inline_style(raw_sz, is_attn, attn_color);
-        this._icon.opacity = compute_icon_opacity(this.settings.icon_opacity());
-        const show_badge = Boolean(is_attn && this.settings.show_attention_badge());
-        this._attn_dot.visible = show_badge;
-        this._attn_dot.style = show_badge ? `background-color: ${attn_color};` : '';
-        apply_icon_effects(this._icon, this._fx_state, this.settings);
+        if (this.settings && this._icon) {
+            apply_indicator_visuals(this, this._icon, this._attn_dot, this._fx_state, this.settings, is_attn);
+        }
     }
 
     _sync_dbus_menu() {
@@ -213,9 +209,7 @@ class ShoalPanelIcon extends PanelMenu.Button {
             return Clutter.EVENT_PROPAGATE;
         }
         if (etype === Clutter.EventType.SCROLL) return this._on_scroll(event);
-        if (etype !== Clutter.EventType.BUTTON_PRESS && etype !== Clutter.EventType.TOUCH_BEGIN) {
-            return Clutter.EVENT_PROPAGATE;
-        }
+        if (etype !== Clutter.EventType.BUTTON_PRESS && etype !== Clutter.EventType.TOUCH_BEGIN) return Clutter.EVENT_PROPAGATE;
         this.tooltip?.hide(this);
         const [x, y] = event.get_coords();
         const btn = etype === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;

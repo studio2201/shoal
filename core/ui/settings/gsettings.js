@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Typed wrapper (ExtensionSettings) around Shoal GSettings schema keys and defaults.
 
+import { normalize_unit_name } from '../../tray/service_parsers.js';
 import { format_rgba, parse_rgba } from '../../../shell/ui/settings/color.js';
 
 export const TRAY_POSITIONS = Object.freeze(['right', 'center', 'left']);
 export const MIDDLE_CLICK_ACTIONS = Object.freeze(['secondary-activate', 'open-menu', 'none']);
+export const DEFAULT_WATCHED_UNITS = Object.freeze([
+    'sshd.service', 'syncthing.service', 'tailscaled.service',
+]);
 const DEFAULT_ATTENTION_COLOR = 'rgb(255,0,0)';
 
 const BOOL_KEYS = Object.freeze([
@@ -14,6 +18,12 @@ const BOOL_KEYS = Object.freeze([
     'show-settings-in-menu',
     'show-tooltips',
     'show-attention-badge',
+    'show-syncthing-indicator',
+    'show-sysupdate-indicator',
+    'show-tailscale-indicator',
+    'show-podman-indicator',
+    'show-systemd-indicator',
+    'show-caffeine-indicator',
 ]);
 
 const UINT_BOUNDS = Object.freeze({
@@ -135,11 +145,11 @@ export class ExtensionSettings {
         }
     }
 
-    _normalize_apps(list) {
+    _normalize_strv(list, norm_fn) {
         const seen = new Set();
         const out = [];
         for (const raw of Array.isArray(list) ? list : []) {
-            const key = String(raw || '').trim().toLowerCase();
+            const key = norm_fn(raw);
             if (!key || seen.has(key)) continue;
             seen.add(key);
             out.push(key);
@@ -147,19 +157,24 @@ export class ExtensionSettings {
         return out;
     }
 
-    hidden_apps() {
-        if (!this._cache.has('hidden-apps')) {
-            this._cache.set('hidden-apps', this._normalize_apps(this.ext.get_strv('hidden-apps')));
+    _read_strv(key, norm_fn) {
+        if (!this._cache.has(key)) {
+            this._cache.set(key, this._normalize_strv(this.ext.get_strv(key), norm_fn));
         }
-        return this._cache.get('hidden-apps').slice();
+        return this._cache.get(key).slice();
     }
 
-    set_hidden_apps(list) {
-        const next = this._normalize_apps(list);
-        const cur = this.hidden_apps();
+    _write_strv(key, list, norm_fn) {
+        const next = this._normalize_strv(list, norm_fn);
+        const cur = this._read_strv(key, norm_fn);
         if (next.length === cur.length && next.every((v, i) => v === cur[i])) return;
-        this.ext.set_strv('hidden-apps', next);
+        this.ext.set_strv(key, next);
     }
+
+    hidden_apps() { return this._read_strv('hidden-apps', (r) => String(r || '').trim().toLowerCase()); }
+    set_hidden_apps(list) { this._write_strv('hidden-apps', list, (r) => String(r || '').trim().toLowerCase()); }
+    watched_systemd_units() { return this._read_strv('watched-systemd-units', normalize_unit_name); }
+    set_watched_systemd_units(list) { this._write_strv('watched-systemd-units', list, normalize_unit_name); }
 
     is_app_hidden(key) {
         const norm = String(key || '').trim().toLowerCase();
@@ -193,6 +208,13 @@ export class ExtensionSettings {
             this.set_show_settings_in_menu(true);
             this.set_show_tooltips(true);
             this.set_show_attention_badge(true);
+            this.set_show_syncthing_indicator(false);
+            this.set_show_sysupdate_indicator(false);
+            this.set_show_tailscale_indicator(false);
+            this.set_show_podman_indicator(false);
+            this.set_show_systemd_indicator(false);
+            this.set_show_caffeine_indicator(false);
+            this.set_watched_systemd_units(DEFAULT_WATCHED_UNITS);
             this.set_hidden_apps([]);
             this.set_attention_color_rgba(DEFAULT_ATTENTION_COLOR);
         } finally {

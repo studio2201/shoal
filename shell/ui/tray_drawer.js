@@ -2,13 +2,15 @@
 // Inline top-bar chevron drawer button collapsing hidden StatusNotifier indicators.
 
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {
-    build_icon_inline_style, compute_drawer_state, compute_effective_icon_size,
-    compute_icon_opacity, drawer_expands_right, is_drawer_key_hidden, resolve_panel_box_name,
+    build_icon_inline_style, compute_center_spacer_width, compute_drawer_state,
+    compute_effective_icon_size, compute_icon_opacity, drawer_expands_right,
+    is_drawer_key_hidden, resolve_panel_box_name,
 } from '../../core/ui/icon_style.js';
 
 export { compute_drawer_state };
@@ -31,18 +33,19 @@ export function relayout_tray_containers(target, start_idx, expand_right, drawer
     const visible_items = [];
     const hidden_items = [];
     for (const entry of items || []) {
-        if (is_drawer_key_hidden(entry.icon?.get_drawer_key?.(), hidden_apps)) hidden_items.push(entry);
-        else visible_items.push(entry);
+        const ic = entry?.icon ?? entry;
+        if (is_drawer_key_hidden(ic?.get_drawer_key?.(), hidden_apps)) hidden_items.push(ic);
+        else visible_items.push(ic);
     }
     const before = expand_right ? visible_items : hidden_items;
     const after = expand_right ? hidden_items : visible_items;
-    for (const entry of before) {
-        place_panel_container(target, entry.icon.container, idx);
+    for (const ic of before) {
+        place_panel_container(target, ic.container, idx);
         idx += 1;
     }
     if (drawer) idx = drawer.relayout(target, idx);
-    for (const entry of after) {
-        place_panel_container(target, entry.icon.container, idx);
+    for (const ic of after) {
+        place_panel_container(target, ic.container, idx);
         idx += 1;
     }
     return idx;
@@ -66,7 +69,7 @@ class ShoalDrawerButton extends PanelMenu.Button {
         const box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
         const stack = new St.Widget({ layout_manager: new Clutter.BinLayout() });
         this._icon = new St.Icon({
-            icon_name: 'pan-start-symbolic',
+            icon_name: 'view-more-horizontal-symbolic',
             style_class: 'system-status-icon shoal-drawer-icon',
             x_expand: true, y_expand: true,
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
@@ -124,16 +127,9 @@ class ShoalDrawerButton extends PanelMenu.Button {
         if (this._destroyed) return;
         this._destroyed = true;
         this._tooltip?.hide(this);
-        if (this._evt_id) {
-            try {
-                this.disconnect(this._evt_id);
-            } catch (_e) { /* already disconnected */ }
-            this._evt_id = 0;
-        }
-        this._on_toggle = null;
-        this._tooltip = null;
-        this._icon = null;
-        this._attn_dot = null;
+        if (this._evt_id) this.disconnect(this._evt_id);
+        this._evt_id = 0;
+        this._on_toggle = this._tooltip = this._icon = this._attn_dot = null;
         super._onDestroy();
     }
 });
@@ -143,9 +139,9 @@ export class TrayDrawer {
         this._settings = settings;
         this._on_toggle = on_toggle;
         this._get_items = get_items;
-        this._expanded = false;
-        this._destroyed = false;
-
+        this._expanded = this._destroyed = false;
+        this._spacer_idle_id = 0;
+        this._spacer = new St.Widget({ reactive: false, style_class: 'shoal-center-spacer', width: 0, visible: false });
         this.button = new ShoalDrawerButton(() => this.toggle(), tooltip);
         const pos = resolve_panel_box_name(this._settings.tray_pos());
         try {
@@ -155,16 +151,59 @@ export class TrayDrawer {
         }
         this.sync();
     }
-
-    get expanded() {
-        return this._expanded;
+    get expanded() { return this._expanded; }
+    relayout_start_idx(pos_key, tray_order) {
+        return resolve_panel_box_name(pos_key) === 'center' && tray_order >= 1 ? tray_order + 1 : tray_order;
     }
-
     toggle() {
         if (this._destroyed) return;
         this._expanded = !this._expanded;
         this.sync();
         this._on_toggle?.(this._expanded);
+    }
+    _cancel_spacer_idle() {
+        if (this._spacer_idle_id === 0) return;
+        GLib.Source.remove(this._spacer_idle_id);
+        this._spacer_idle_id = 0;
+    }
+    queue_spacer_sync(get_actors) {
+        this._cancel_spacer_idle();
+        if (this._destroyed) return;
+        this._spacer_idle_id = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._spacer_idle_id = 0;
+            if (!this._destroyed) this.sync_center_spacer(get_actors(), false);
+            return GLib.SOURCE_REMOVE;
+        });
+        GLib.Source.set_name_by_id(this._spacer_idle_id, '[shoal] spacer-sync');
+    }
+    sync_center_spacer(actors, animate = false) {
+        if (this._destroyed || !this._spacer || !this._settings) return;
+        const cbox = Main.panel._centerBox;
+        const use = resolve_panel_box_name(this._settings.tray_pos()) === 'center' && this._settings.tray_order() >= 1;
+        if (!use || !cbox) {
+            this._spacer.remove_all_transitions();
+            this._spacer.get_parent()?.remove_child(this._spacer);
+            Object.assign(this._spacer, { visible: false, width: 0 });
+            return;
+        }
+        if (this._spacer.get_parent() !== cbox) {
+            this._spacer.get_parent()?.remove_child(this._spacer);
+            cbox.insert_child_at_index(this._spacer, 0);
+        } else cbox.set_child_at_index(this._spacer, 0);
+        let shoal_w = this.button?.visible ? Math.ceil(this.button.get_preferred_width(-1)[1]) : 0;
+        for (const a of actors || []) {
+            if (!a || a._destroyed || !(a.should_be_visible?.() ?? a._shoal_target_vis ?? a.visible)) continue;
+            shoal_w += Math.ceil(a.get_preferred_width(-1)[1]);
+        }
+        const date_w = Main.panel.statusArea?.dateMenu?.container?.get_preferred_width(-1)?.[1] ?? 0;
+        const left_w = Main.panel._leftBox?.get_preferred_width(-1)?.[1] ?? 0;
+        const target_w = compute_center_spacer_width(shoal_w, Main.panel.width, date_w, left_w);
+        this._spacer.visible = target_w > 0;
+        this._spacer.remove_all_transitions();
+        if (animate && this._spacer.mapped) {
+            this._spacer.ease({ width: target_w, duration: target_w >= this._spacer.width ? 180 : 140,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+        } else this._spacer.width = target_w;
     }
 
     sync() {
@@ -184,40 +223,31 @@ export class TrayDrawer {
 
         if (this._settings.compact_mode()) this.button.add_style_class_name('shoal-indicator-compact');
         else this.button.remove_style_class_name('shoal-indicator-compact');
-
         const raw_sz = this._settings.icon_size();
         this.button._icon.icon_size = raw_sz > 0 ? compute_effective_icon_size(raw_sz) : -1;
         this.button._icon.style = build_icon_inline_style(raw_sz);
         this.button._icon.opacity = compute_icon_opacity(this._settings.icon_opacity());
         this.button._attn_dot.visible = state.show_badge;
-        this.button._attn_dot.style = state.show_badge
-            ? `background-color: ${this._settings.attention_color_rgba()};`
-            : '';
+        this.button._attn_dot.style = state.show_badge ? `background-color: ${this._settings.attention_color_rgba()};` : '';
         if (state.visible) {
             const btn = this.button;
             btn._tooltip?.update_for_actor(btn, () => (btn._destroyed ? {} : btn._tooltip_data()));
         }
     }
-
     relayout(target, idx) {
         if (this._destroyed || !this.button?.container) return idx;
         place_panel_container(target, this.button.container, idx);
         return idx + 1;
     }
-
     destroy() {
         if (this._destroyed) return;
         this._destroyed = true;
-        if (this.button) {
-            try {
-                if (!this.button._destroyed) this.button.destroy();
-            } catch (err) {
-                console.debug('[shoal] TrayDrawer destroy failed:', err);
-            }
-            this.button = null;
-        }
-        this._settings = null;
-        this._on_toggle = null;
-        this._get_items = null;
+        this._cancel_spacer_idle();
+        this._spacer?.remove_all_transitions();
+        this._spacer?.get_parent()?.remove_child(this._spacer);
+        this._spacer?.destroy();
+        this._spacer = null;
+        if (this.button && !this.button._destroyed) this.button.destroy();
+        this.button = this._settings = this._on_toggle = this._get_items = null;
     }
 }

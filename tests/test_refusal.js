@@ -120,9 +120,11 @@ function verify_page_rules_and_lint(js_files, dirs) {
 function verify_boundaries_and_invariants() {
     const shared = [
         'shell/prefs.js', 'core/tray/dbus_specs.js', 'core/tray/sni_properties.js',
+        'core/tray/syncthing_client.js', 'core/tray/service_parsers.js',
         'core/ui/icon_style.js', 'shell/ui/settings/color.js', 'core/ui/settings/gsettings.js',
         'shell/ui/settings/prefs_pages.js', 'shell/ui/settings/rows.js',
         'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js',
+        'shell/ui/settings/services_page.js',
     ];
     const compositor_only = ['gi://Meta', 'gi://Clutter', 'gi://St', 'gi://Shell', 'resource:///org/gnome/shell/'];
     for (const rel of shared) {
@@ -140,7 +142,8 @@ function verify_boundaries_and_invariants() {
         'shell/tray/dbus_menu.js', 'shell/tray/menu_builder.js', 'shell/tray/legacy_tray.js',
         'metadata.json', 'shell/schemas/org.gnome.shell.extensions.shoal.gschema.xml',
         'shell/ui/settings/rows.js', 'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js',
-        'shell/ui/tray_tooltip.js', 'shell/ui/tray_drawer.js',
+        'shell/ui/settings/services_page.js', 'shell/ui/tray_tooltip.js', 'shell/ui/tray_drawer.js',
+        'shell/ui/services/service_base.js', 'shell/ui/services/systemd_caffeine.js',
     ];
     const combined = check_files.map((rel) => read_text(GLib.build_filenamev([REPO_ROOT, rel]))).join('\n');
     const reqs = [
@@ -152,7 +155,7 @@ function verify_boundaries_and_invariants() {
         'Derived from Ubuntu AppIndicator Support', 'org.kde.StatusNotifierWatcher',
         'org.freedesktop.StatusNotifierWatcher', '[shoal] sni-refresh', '[shoal] dbusmenu-reload',
         '"51"', '"settings-schema": "org.gnome.shell.extensions.shoal"',
-        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.8.2', '"name": "Studio 2201: Shoal (System Tray)"',
+        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.9.0', '"name": "Studio 2201: Shoal (System Tray)"',
         'Sync Color Across Suite', 'sync_color_across_suite', 'BORDER_PRESETS',
         'this.unload_theme()', 'load_stylesheet(file)', 'Support &amp; Community',
         'NewMenu', 'NewIconThemePath', 'MAX_PATH_CACHE = 128', 'clear_icon_path_cache()',
@@ -162,6 +165,8 @@ function verify_boundaries_and_invariants() {
     for (const req of reqs) assert(combined.includes(req), `Missing invariant: ${req}`);
     assert(!combined.includes('Rust installer') && !combined.includes('cargo install'), 'No Rust CLI reference');
     assert(!/vertical\s*:/.test(combined), 'No GNOME <48 St.BoxLayout vertical property');
+    assert(!combined.includes('.is_destroyed(') && !combined.includes('Gio.Subprocess') && !combined.includes('GLib.spawn_'),
+        'No is_destroyed() or subprocesses in extension source');
     const prefs_pages = read_text(GLib.build_filenamev([REPO_ROOT, 'shell/ui/settings/prefs_pages.js']));
     assert(!/new Gtk\.Label\(\{[^}]*&amp;/s.test(prefs_pages), 'Gtk.Label must not contain raw &amp; without use_markup');
 }
@@ -188,8 +193,8 @@ function verify_tray_source_invariants() {
     assert(legacy.split('tray_icon.click').length === 3 && !panel.includes('setMenu(') &&
         legacy.indexOf('this._buttons.keys()') < legacy.indexOf('unmanage_screen()'), 'legacy/panel');
     has(panel, ['_setOpenedSubMenu', 'track_open_submenu', '_onDestroy()', 'super._onDestroy()',
-        'Gio.FileIcon) this._icon.gicon = null;', '_open_context_menu', 'is_attn ? this.settings.attention_color_rgba()',
-        'get_drawer_key()', "startsWith(':')", 'shoal-attention-dot'], 'panel');
+        'Gio.FileIcon) this._icon.gicon = null;', '_open_context_menu', 'apply_indicator_visuals(',
+        'get_drawer_key()', "startsWith(':')"], 'panel');
     has(mb, ["'Loading…'", 'reactive: false', 'disconnect_signal', '_shoal_alive = true', '_shoal_alive = false',
         'close_submenu_descendants(open_submenus, submenu, true)', 'Hide in Tray Drawer', 'Show on Top Bar'], 'mb');
     const rebuild_body = dm.slice(dm.indexOf('rebuild_popup_menu() {'), dm.indexOf('destroy() {'));
@@ -201,14 +206,17 @@ function verify_tray_source_invariants() {
         !dm.includes('_track_submenu') && !dm.includes('DBusCallFlags.NONE') && !proxy.includes('DBusCallFlags.NONE'), 'dm');
     has(res, ['GLib.file_test(cached_path', "prev_key === 'fallback'", 'PATH_CACHE.has(cache_key)',
         "typeof cached === 'number'", 'found ?? icon_rev', 'ICON_THEME_GEN += 1;', '`named:${ICON_THEME_GEN}:',
-        'ICON_THEME.rescan_if_needed()', '!has_pixmaps(proxy, is_attn)', 'Boolean(proxy.icon_theme_path)'], 'res');
+        'ICON_THEME.rescan_if_needed()', '!has_pixmaps(proxy, is_attn)', 'Boolean(proxy.icon_theme_path)',
+        'is_attn ? settings.attention_color_rgba()', 'shoal-attention-dot'], 'res');
     assert(res.indexOf('prev_key ===') < res.indexOf('find_theme_file(proxy.') && !res.includes('set_bytes.length') &&
         res.indexOf('!has_pixmaps(proxy, is_attn)') < res.indexOf('has_themed_icon(wanted'), 'res order');
     has(tip, ['reactive: false', 'visible: false', '350', '[shoal] tooltip-dwell', 'GLib.Source.remove',
         'scale_factor', '320 * scale', 'getWorkAreaForMonitor'], 'tip');
-    has(drw, ['pan-start-symbolic', 'compute_drawer_state', 'shoal-attention-dot', 'super._onDestroy()',
-        'build_icon_inline_style', 'update_for_actor', 'this._tooltip?.hide(this)'], 'drw');
-    assert(tp.includes('Show Hover Tooltips') && tp.includes('Restore') && ip.includes('Show Attention Dot Badge'), 'prefs');
+    has(drw, ['view-more-horizontal-symbolic', 'compute_drawer_state', 'shoal-attention-dot', 'super._onDestroy()',
+        'build_icon_inline_style', 'update_for_actor', 'this._tooltip?.hide(this)',
+        'sync_center_spacer', 'shoal-center-spacer'], 'drw');
+    assert(tp.includes('Show Hover Tooltips') && tp.includes('Restore') && ip.includes('Show Attention Dot Badge') &&
+        read('shell/ui/settings/services_page.js').includes('Show Caffeine Keep-Awake Indicator'), 'prefs');
 }
 
 function verify_installed_layout() {
@@ -231,16 +239,14 @@ function verify_installed_layout() {
             if (!name.endsWith('.js')) continue;
             for (const match of read_text(full).matchAll(pattern)) {
                 const target = Gio.File.new_for_path(full).get_parent().resolve_relative_path(match[1]);
-                assert(target.query_exists(null),
-                    `the installed layout does not resolve ${match[1]} from ${name}`);
+                assert(target.query_exists(null), `the installed layout does not resolve ${match[1]} from ${name}`);
             }
         }
         enumerator.close(null);
     }
 }
 
-const js_files = [];
-const dirs = [];
+const [js_files, dirs] = [[], []];
 walk_repo(REPO_ROOT, js_files, dirs);
 verify_page_rules_and_lint(js_files, dirs);
 verify_boundaries_and_invariants();

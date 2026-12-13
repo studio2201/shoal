@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Bounded GNOME Shell PopupMenu tree builder and shared Shoal menu item helpers.
 
+import Gio from 'gi://Gio';
 import St from 'gi://St';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { strip_mnemonic_underscores, unpack_variant } from '../../core/tray/dbus_specs.js';
@@ -59,6 +60,45 @@ export function append_shoal_menu_items(popup_menu, extension, settings, drawer_
     if (settings?.show_settings_in_menu()) {
         append_prefs_menu_item(popup_menu, extension, sep);
     }
+}
+
+export function populate_syncthing_menu(menu, summary, config, handlers) {
+    if (!menu) return;
+    menu.removeAll();
+    const add = (target, label, cb, reactive = true) => {
+        const item = new PopupMenu.PopupMenuItem(label, { reactive });
+        if (cb) item.connect('activate', cb);
+        target.addMenuItem(item);
+        return item;
+    };
+    add(menu, summary.title, null, false);
+    const sub = new PopupMenu.PopupSubMenuMenuItem('Synced Folders');
+    const folders = config?.folders ?? [];
+    if (folders.length === 0) add(sub.menu, 'No folders configured', null, false);
+    for (const f of folders) {
+        add(sub.menu, f.label || f.id || f.path, () => handlers.on_open_folder?.(f.path));
+    }
+    menu.addMenuItem(sub);
+    const ui = add(menu, 'Open Syncthing Web UI', config?.base_url ? () => handlers.on_open_ui?.() : null);
+    if (!config?.base_url) ui.setSensitive(false);
+    if (summary.state !== 'offline') {
+        add(menu, 'Rescan All Folders', () => handlers.on_rescan?.());
+        add(menu, 'Restart Syncthing', () => handlers.on_systemd?.('RestartUnit'));
+        add(menu, 'Stop Syncthing', () => handlers.on_systemd?.('StopUnit'));
+    } else add(menu, 'Start Syncthing', () => handlers.on_systemd?.('StartUnit'));
+    append_shoal_menu_items(menu, handlers.extension, handlers.settings, handlers.drawer_key, true);
+}
+
+export function launch_uri_async(uri, cancel) {
+    if (!uri || !cancel || cancel.is_cancelled()) return;
+    Gio.AppInfo.launch_default_for_uri_async(uri, null, cancel, (_s, res) => {
+        if (cancel.is_cancelled()) return;
+        try {
+            Gio.AppInfo.launch_default_for_uri_finish(res);
+        } catch (err) {
+            console.debug('[shoal] Failed to launch URI:', err);
+        }
+    });
 }
 
 function append_submenu_node(target_menu, info, sub_nodes, count, depth, handlers) {

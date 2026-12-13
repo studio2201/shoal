@@ -139,6 +139,16 @@ export function drawer_expands_right(tray_pos) {
     return resolve_panel_box_name(tray_pos) !== 'right';
 }
 
+export function compute_center_spacer_width(shoal_width, panel_width, clock_width, left_width) {
+    const sw = Math.round(Number(shoal_width) || 0);
+    const pw = Number(panel_width) || 0;
+    const cw = Number(clock_width) || 0;
+    const lw = Number(left_width) || 0;
+    if (sw <= 0 || pw <= 0) return 0;
+    const max_avail = Math.max(0, Math.floor((pw - cw) / 2 - lw - 8));
+    return Math.max(0, Math.min(max_avail, sw));
+}
+
 export function compute_drawer_state(items, hidden_apps, expanded, show_badge = true, expand_right = false) {
     const hidden_set = new Set(
         (Array.isArray(hidden_apps) ? hidden_apps : []).map((k) => normalize_drawer_key(k)).filter(Boolean),
@@ -155,8 +165,7 @@ export function compute_drawer_state(items, hidden_apps, expanded, show_badge = 
     }
     const visible = hidden_count > 0;
     const is_expanded = Boolean(expanded) && visible;
-    const collapsed_icon = expand_right ? 'pan-end-symbolic' : 'pan-start-symbolic';
-    const expanded_icon = expand_right ? 'pan-start-symbolic' : 'pan-end-symbolic';
+    const expanded_icon = expand_right ? 'go-previous-symbolic' : 'go-next-symbolic';
     return {
         visible,
         expanded: is_expanded,
@@ -164,6 +173,6 @@ export function compute_drawer_state(items, hidden_apps, expanded, show_badge = 
         has_attention,
         expand_right: Boolean(expand_right),
         show_badge: Boolean(show_badge) && visible && !is_expanded && has_attention,
-        icon_name: is_expanded ? expanded_icon : collapsed_icon,
+        icon_name: is_expanded ? expanded_icon : 'view-more-horizontal-symbolic',
     };
 }

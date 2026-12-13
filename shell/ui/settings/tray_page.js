@@ -10,8 +10,8 @@ import { make_combo_row, make_spin_row, make_switch_row } from './rows.js';
 
 const TRAY_KEYS = [
     'tray-pos', 'tray-order', 'compact-mode', 'legacy-tray-enabled',
-    'middle-click-action', 'scroll-enabled', 'show-settings-in-menu',
-    'show-tooltips', 'hidden-apps',
+    'middle-click-action', 'scroll-enabled',
+    'show-settings-in-menu', 'show-tooltips', 'hidden-apps',
 ];
 
 function add_panel_group(page, settings) {

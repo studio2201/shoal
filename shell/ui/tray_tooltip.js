@@ -43,20 +43,36 @@ export class TrayTooltip {
         }
     }
 
+    _clear_target() {
+        const prev = this._target;
+        this._target = null;
+        if (prev?.actor && prev.destroy_sig) {
+            try {
+                prev.actor.disconnect(prev.destroy_sig);
+            } catch (_e) { /* already disconnected */ }
+        }
+    }
+
     schedule_show(actor, content_provider) {
         this._cancel_timer();
-        if (this._destroyed || !this._settings?.show_tooltips()) {
+        if (this._destroyed || !this._settings?.show_tooltips() || !actor || actor._destroyed || actor.menu?.isOpen) {
             this.hide();
             return;
         }
-        if (!actor || actor.is_destroyed?.() || actor.menu?.isOpen) {
-            this.hide();
-            return;
+        if (this._target?.actor && this._target.actor !== actor) {
+            this._clear_target();
+            if (this._box) this._box.visible = false;
         }
-        if (this._target?.actor && this._target.actor !== actor && this._box) {
-            this._box.visible = false;
+        if (this._target?.actor !== actor) {
+            const destroy_sig = actor.connect('destroy', () => {
+                if (this._target?.actor === actor) this._target = null;
+                this._cancel_timer();
+                if (this._box) this._box.visible = false;
+            });
+            this._target = { actor, content_provider, destroy_sig };
+        } else {
+            this._target.content_provider = content_provider;
         }
-        this._target = { actor, content_provider };
         this._timer_id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, DWELL_DELAY_MS, () => {
             this._timer_id = 0;
             this._show_now();
@@ -66,7 +82,7 @@ export class TrayTooltip {
     }
 
     _apply_and_position(actor, content_provider) {
-        if (this._destroyed || !this._box || !actor || actor.is_destroyed?.()) return false;
+        if (this._destroyed || !this._box || !actor || actor._destroyed) return false;
         if (!actor.visible || !actor.mapped || actor.menu?.isOpen) return false;
         const data = typeof content_provider === 'function' ? content_provider() : content_provider;
         const formatted = format_tooltip_content(data);
@@ -123,7 +139,7 @@ export class TrayTooltip {
     hide(actor = null) {
         if (actor && this._target?.actor && this._target.actor !== actor) return;
         this._cancel_timer();
-        this._target = null;
+        this._clear_target();
         if (this._box) this._box.visible = false;
     }
 
