@@ -229,28 +229,28 @@ export function create_openclaw_popover(actor, on_submit, on_open) {
     const box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'shoal-oc-box' });
     const attn_btn = new St.Button({ style_class: 'shoal-oc-attn', x_expand: true, visible: false });
     attn_btn.connect('clicked', on_open);
-    const entry = new St.Entry({ hint_text: 'Ask or tell OpenClaw…', style_class: 'shoal-oc-entry', can_focus: true });
+    const row = new St.BoxLayout({ style_class: 'shoal-oc-row' });
+    const entry = new St.Entry({ hint_text: 'Ask OpenClaw…', style_class: 'shoal-oc-entry', can_focus: true, x_expand: true });
     const entry_id = entry.clutter_text.connect('activate', on_submit);
-    const reply_lbl = new St.Label({ style_class: 'shoal-oc-reply', visible: false });
-    reply_lbl.clutter_text.line_wrap = true;
+    const send_btn = new St.Button({ label: '↵', style_class: 'shoal-oc-send' });
+    send_btn.connect('clicked', on_submit);
+    row.add_child(entry);
+    row.add_child(send_btn);
     const foot = new St.BoxLayout({ style_class: 'shoal-oc-foot' });
-    const foot_lbl = new St.Label({ text: '● Idle', x_expand: true });
-    const open_btn = new St.Button({ label: 'Open Full ↗', style_class: 'shoal-oc-link' });
+    const foot_lbl = new St.Label({ text: '● Ready', x_expand: true });
+    const open_btn = new St.Button({ label: 'Open UI ↗', style_class: 'shoal-oc-link' });
     open_btn.connect('clicked', on_open);
     foot.add_child(foot_lbl);
     foot.add_child(open_btn);
-    for (const w of [attn_btn, entry, reply_lbl, foot]) box.add_child(w);
-    const item = new PopupMenu.PopupBaseMenuItem({ reactive: false, can_focus: false });
-    item.add_child(box);
-    pop.addMenuItem(item);
-    return { pop, attn_btn, entry, entry_id, reply_lbl, foot_lbl };
+    for (const w of [attn_btn, row, foot]) box.add_child(w);
+    pop.box.add_child(box);
+    return { pop, attn_btn, entry, entry_id, foot_lbl };
 }
 export function sync_openclaw_popover(ui, s, dot) {
     if (!ui) return;
     const top = s.attention[0] ?? null;
-    ui.attn_btn.visible = Boolean(top);
-    if (top) ui.attn_btn.set_label(top.body ? `▲ ${top.title}: ${top.body}` : `▲ ${top.title}`);
-    ui.reply_lbl.set_text(s.last_reply ? `Last: ${s.last_reply}` : '');
-    ui.reply_lbl.visible = Boolean(s.last_reply);
-    ui.foot_lbl.set_text(`${dot} ${s.title.replace('OpenClaw · ', '')}`);
+    const reason = top ? `${top.title}: ${top.body || ''}`.trim() : (s.degraded || s.state === 'offline' ? s.body : '');
+    ui.attn_btn.visible = Boolean(reason);
+    if (reason) ui.attn_btn.set_label(`▲ ${reason.length > 72 ? `${reason.slice(0, 71)}…` : reason}`);
+    ui.foot_lbl.set_text(`${dot} ${s.state === 'idle' ? 'Ready' : s.title.replace('OpenClaw · ', '')}`);
 }
