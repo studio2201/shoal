@@ -95,8 +95,9 @@ export function populate_syncthing_menu(menu, summary, config, handlers) {
 }
 
 export function launch_uri_async(uri, cancel) {
-    if (!uri || !cancel || cancel.is_cancelled()) return;
-    Gio.AppInfo.launch_default_for_uri_async(uri, null, cancel, (_s, res) => {
+    const clean = typeof uri === 'string' ? uri.trim() : '';
+    if (!/^https?:\/\/[^\s]+$/i.test(clean) || !cancel || cancel.is_cancelled()) return;
+    Gio.AppInfo.launch_default_for_uri_async(clean, null, cancel, (_s, res) => {
         if (cancel.is_cancelled()) return;
         try {
             Gio.AppInfo.launch_default_for_uri_finish(res);
