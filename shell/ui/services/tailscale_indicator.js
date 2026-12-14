@@ -5,7 +5,6 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Soup from 'gi://Soup';
 import St from 'gi://St';
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { format_tailscale_tooltip, parse_tailscale_status } from '../../../core/tray/service_parsers.js';
 import * as stc from '../../../core/tray/syncthing_client.js';
