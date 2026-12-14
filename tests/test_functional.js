@@ -168,7 +168,7 @@ function verify_tooltip_and_services() {
     assert(o0.needs_attention && oa.needs_attention && oa.title.includes('Needs Approval (1)') &&
         ow.state === 'working' && !oi.needs_attention && oi.last_reply === 'Hello world' &&
         oi.dashboard_url === 'https://h.ts.net/oc' && od.degraded && !stc.parse_openclaw_shell_state('{bad') &&
-        stc.normalize_openclaw_url('javascript:x') === 'http://127.0.0.1:18789/', 'openclaw');
+        ['javascript:x', 'https://evil.com/x'].every((u) => stc.normalize_openclaw_url(u).endsWith(':18789/')), 'openclaw');
     const [r1, r2] = ['HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}',
         'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n1\r\n!\r\n0\r\n\r\n'].map(sp.decode_http_response);
     const [su_up, su_ok] = [sp.summarize_sysupdate_state('47.0', '48.0', ['d']), sp.summarize_sysupdate_state('48.0', '', [])];

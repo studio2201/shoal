@@ -177,9 +177,10 @@ export function strip_openclaw_markdown(raw, max_len = 160) {
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_~#>]+/g, '').replace(/\s+/g, ' ').trim();
     return clean.length > max_len ? `${clean.slice(0, max_len - 1)}…` : clean;
 }
+const OC_URL_RE = /^(https?:\/\/(127\.0\.0\.1|localhost|\[::1\])|https:\/\/[a-z0-9.-]+\.ts\.net)(:\d+)?(\/[^\s]*)?$/i;
 export function normalize_openclaw_url(raw_url, fallback = 'http://127.0.0.1:18789/') {
     const clean = typeof raw_url === 'string' ? raw_url.trim() : '';
-    return /^https?:\/\/[^\s]+$/i.test(clean) ? clean : fallback;
+    return OC_URL_RE.test(clean) ? clean : fallback;
 }
 export function parse_openclaw_health(raw_text) {
     const raw = parse_json_obj(raw_text);
