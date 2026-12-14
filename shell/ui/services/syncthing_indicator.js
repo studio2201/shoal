@@ -66,7 +66,6 @@ export class SyncthingIndicator {
             else this._poll_rest(cancel);
         });
     }
-
     async _load_config_and_poll() {
         const cancel = this._btn.cancel;
         if (!cancel || cancel.is_cancelled() || this._destroyed || !this._btn.active) return;
@@ -87,7 +86,6 @@ export class SyncthingIndicator {
         this._config = cfg;
         await this._poll_rest(cancel);
     }
-
     _soup_json(method, path, cancel) {
         return new Promise((resolve) => {
             if (!this._session || !this._config || !cancel || cancel.is_cancelled() || this._destroyed) {
@@ -113,7 +111,6 @@ export class SyncthingIndicator {
             });
         });
     }
-
     _stop_spin_now() {
         this._spinning = false;
         this._prev_total_bytes = null;
@@ -123,7 +120,6 @@ export class SyncthingIndicator {
         icon.remove_transition('shoal-sync-settle');
         icon.rotation_angle_z = 0;
     }
-
     _sync_spin_animation(spinning) {
         const icon = this._btn?.icon_actor;
         if (!icon || this._destroyed || !this._btn.active) return;
@@ -162,7 +158,6 @@ export class SyncthingIndicator {
         });
         icon.add_transition('shoal-sync-settle', settle);
     }
-
     async _poll_rest(cancel) {
         if (!cancel || cancel.is_cancelled() || this._destroyed || !this._btn.active || !this._config) return;
         const [conn, err, comp] = await Promise.all([
@@ -182,7 +177,6 @@ export class SyncthingIndicator {
         this._sync_spin_animation(Boolean(sum.syncing));
         this._schedule_poll(sum.syncing ? 3000 : (online ? 10000 : 30000));
     }
-
     _rebuild_menu(menu) {
         if (!menu || this._destroyed) return;
         populate_syncthing_menu(menu, this._btn.summary, this._config, {
@@ -195,11 +189,17 @@ export class SyncthingIndicator {
             },
             on_open_ui: () => launch_uri_async(this._config?.base_url, this._btn.cancel),
             paused: this._paused,
-            on_rescan: () => this._soup_json('POST', '/rest/db/scan', this._btn.cancel).then(() => this._schedule_poll(1200)),
+            on_rescan: () => this._soup_json('POST', '/rest/db/scan', this._btn.cancel).then((ok) => {
+                if (ok !== null && !this._destroyed && !this._btn.cancel?.is_cancelled()) this._schedule_poll(1200);
+            }),
             on_toggle_pause: () => {
                 const next = !this._paused;
                 this._soup_json('POST', next ? '/rest/system/pause' : '/rest/system/resume', this._btn.cancel)
-                    .then(() => [(this._paused = next), this._schedule_poll(1000)]);
+                    .then((ok) => {
+                        if (ok === null || this._destroyed || this._btn.cancel?.is_cancelled()) return;
+                        this._paused = next;
+                        this._schedule_poll(1000);
+                    });
             },
             on_systemd: (op) => systemd_unit_action_async(false, 'syncthing.service', op, this._btn.cancel, () => {
                 if (this._btn.cancel && !this._btn.cancel.is_cancelled() && !this._destroyed) {

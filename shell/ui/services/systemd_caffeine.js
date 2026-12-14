@@ -209,9 +209,10 @@ export class CaffeineIndicator {
         this._cookie = cookie;
     }
 
-    _awake_for_hour() {
+    async _awake_for_hour() {
         if (this._destroyed || !this._btn.active) return;
-        if (!this._awake) this._toggle_awake();
+        if (!this._awake) await this._toggle_awake();
+        if (!this._awake || this._destroyed || !this._btn.active) return;
         this._btn.set_summary(this._make_summary(true, true));
         this._btn.schedule_poll(3600000, () => (this._awake ? this._toggle_awake() : null));
     }
