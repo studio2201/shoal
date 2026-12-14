@@ -11,14 +11,12 @@ import { compute_icon_visibility, resolve_panel_box_name } from '../../../core/u
 import { apply_indicator_visuals, create_indicator_stack, set_drawer_actor_visible } from '../../tray/icon_resolver.js';
 import { disconnect_signal } from '../../tray/menu_builder.js';
 const MAX_UNIX_BYTES = 1048576;
-
 export function add_menu_item(target, label, cb, reactive = true) {
     const item = new PopupMenu.PopupMenuItem(label, { reactive });
     if (cb) item.connect('activate', cb);
     target.addMenuItem(item);
     return item;
 }
-
 function read_stream_bytes_async(stream, cancel, chunks, total_bytes, done) {
     if (cancel?.is_cancelled() || total_bytes >= MAX_UNIX_BYTES) return done(chunks);
     return stream.read_bytes_async(8192, GLib.PRIORITY_DEFAULT, cancel, (_s, res) => {
@@ -29,7 +27,7 @@ function read_stream_bytes_async(stream, cancel, chunks, total_bytes, done) {
             chunks.push(bytes.get_data());
             return read_stream_bytes_async(stream, cancel, chunks, total_bytes + bytes.get_size(), done);
         } catch (_err) {
-            return done(chunks.length > 0 ? chunks : null);
+            return done(null);
         }
     });
 }
@@ -99,7 +97,7 @@ export class ServiceButton {
         this._drawer = extras.drawer ?? null;
         this._on_state_changed = extras.on_state_changed ?? null;
         this._button = this._icon = this._attn_dot = this._cancel = null;
-        this._poll_id = this._evt_id = this._menu_id = 0;
+        this._poll_id = this._evt_id = this._menu_id = this._pressed_btn = 0;
         this._fx_state = { desat: null, bc: null };
         this._summary = opts.default_summary;
         this._summary_sig = '';
@@ -162,7 +160,7 @@ export class ServiceButton {
         this._tooltip?.hide(this._button);
         disconnect_signal(this._button, this._evt_id);
         disconnect_signal(this._button?.menu, this._menu_id);
-        this._evt_id = this._menu_id = 0;
+        this._evt_id = this._menu_id = this._pressed_btn = 0;
         if (this._button) this._button._destroyed = true;
         this._button?.container?.remove_all_transitions();
         this._button?.remove_all_transitions();
@@ -176,14 +174,16 @@ export class ServiceButton {
         const et = event.type();
         const tip = () => ({ title: this._summary.title, tooltip_body: this._summary.body });
         if (et === Clutter.EventType.ENTER) this._tooltip?.schedule_show(this._button, tip);
-        else if (et === Clutter.EventType.LEAVE) this._tooltip?.hide(this._button);
+        else if (et === Clutter.EventType.LEAVE || et === Clutter.EventType.TOUCH_CANCEL) {
+            this._pressed_btn = 0;
+            this._tooltip?.hide(this._button);
+        }
         else if (et === Clutter.EventType.BUTTON_PRESS || et === Clutter.EventType.TOUCH_BEGIN) {
             this._tooltip?.hide(this._button);
             const b = et === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;
             const cb = b === 1 ? this._opts.on_primary_click : (b === 2 ? this._opts.on_middle_click : null);
             if (cb) return (this._pressed_btn = b, Clutter.EVENT_STOP);
             if (b === 1 || b === 3) {
-                if (this._button?.menu?.isEmpty()) this._opts.on_menu_open?.(this._button?.menu);
                 this._button?.menu?.toggle();
                 return Clutter.EVENT_STOP;
             }

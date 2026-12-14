@@ -134,7 +134,7 @@ export class OpenClawIndicator extends WrappedIndicator {
         this._ws_mon?.cancel();
         this._session?.abort();
         if (this._ui?.pop) {
-            Main.panel.menuManager.removeMenu(this._ui.pop);
+            this._ui.mgr?.removeMenu(this._ui.pop);
             this._ui.pop.destroy();
         }
         this._ui = this._ws_mon = this._session = null;
@@ -148,15 +148,21 @@ export class OpenClawIndicator extends WrappedIndicator {
     _sync_popover() { if (!this._destroyed) sync_openclaw_popover(this._ui, this._btn.summary, state_dot(this._btn.summary)); }
     async _submit_entry() {
         const text = (this._ui?.entry?.get_text() || '').trim();
-        if (!text || this._destroyed) return;
-        this._ui.entry.set_text('');
+        if (!text || this._destroyed || this._submitting) return;
+        this._submitting = true;
+        this._ui.foot_lbl.style_class = 'shoal-oc-ok';
         this._ui.foot_lbl.set_text('● Sending…');
         const resp = await http_unix_async(BRIDGE_SOCK, 'POST', '/message', BRIDGE_HOST, { text }, this._btn.cancel);
+        this._submitting = false;
         if (this._destroyed || !this._ui) return;
         if (resp && resp.status >= 200 && resp.status < 300) {
+            this._ui.entry.set_text('');
             this._ui.pop.close();
             this._btn.schedule_poll(300, (c) => this._poll(c));
-        } else this._ui.foot_lbl.set_text('✕ Bridge unavailable');
+        } else {
+            this._ui.foot_lbl.style_class = 'shoal-oc-err';
+            this._ui.foot_lbl.set_text('✕ Bridge unavailable');
+        }
     }
     _probe_gateway(cancel) {
         return new Promise((resolve) => {

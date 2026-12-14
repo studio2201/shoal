@@ -136,15 +136,15 @@ export class SysupdateIndicator {
         this._job_subs.push(pr_sub);
         return await new Promise((resolve) => {
             let cid = 0;
-            finish_fn = (out) => {
-                if (cid) cancel.disconnect(cid);
+            finish_fn = (out, from_cancel = false) => {
+                if (cid && !from_cancel) cancel.disconnect(cid);
                 cid = 0;
                 this._active_job_path = '';
                 this._clear_job_subs();
                 finish_fn = null;
                 resolve(out);
             };
-            cid = cancel.connect(() => finish_fn?.({ ok: false, status: -1, version: resolved_ver }));
+            cid = cancel.connect(() => finish_fn?.({ ok: false, status: -1, version: resolved_ver }, true));
         });
     }
 

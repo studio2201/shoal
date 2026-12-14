@@ -12,7 +12,6 @@ import * as stc from '../../../core/tray/syncthing_client.js';
 import { disconnect_signal, launch_uri_async, populate_syncthing_menu } from '../../tray/menu_builder.js';
 import { ServiceButton, systemd_unit_action_async } from './service_base.js';
 const DECODER = new TextDecoder('utf-8');
-
 function read_text_async(path, cancel) {
     return new Promise((resolve) => Gio.File.new_for_path(path).load_contents_async(cancel, (file, res) => {
         if (cancel.is_cancelled()) return resolve(null);
@@ -24,7 +23,6 @@ function read_text_async(path, cancel) {
         }
     }));
 }
-
 export class SyncthingIndicator {
     constructor(settings, extension, extras = {}) {
         this._settings = settings;
@@ -223,7 +221,8 @@ export function create_openclaw_popover(actor, on_submit, on_open) {
     pop.actor.add_style_class_name('panel-menu');
     Main.uiGroup.add_child(pop.actor);
     pop.actor.hide();
-    Main.panel.menuManager.addMenu(pop);
+    const mgr = new PopupMenu.PopupMenuManager(actor);
+    mgr.addMenu(pop);
     const box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'shoal-oc-box' });
     const attn_btn = new St.Button({ style_class: 'shoal-oc-attn', x_expand: true, visible: false });
     attn_btn.connect('clicked', on_open);
@@ -242,12 +241,13 @@ export function create_openclaw_popover(actor, on_submit, on_open) {
     foot.add_child(open_btn);
     for (const w of [attn_btn, row, foot]) box.add_child(w);
     pop.box.add_child(box);
-    return { pop, attn_btn, entry, entry_id, foot_lbl };
+    return { pop, mgr, attn_btn, entry, entry_id, foot_lbl };
 }
 export function sync_openclaw_popover(ui, s, dot) {
     if (!ui) return;
     const top = s.attention[0] ?? null;
-    const reason = top ? `${top.title}: ${top.body || ''}`.trim() : (s.degraded || s.state === 'offline' ? s.body : '');
+    const r_top = top ? (top.body ? `${top.title}: ${top.body}` : top.title) : '';
+    const reason = top ? r_top : (s.degraded || s.state === 'offline' ? s.body : '');
     ui.attn_btn.visible = Boolean(reason);
     if (reason) ui.attn_btn.set_label(`▲ ${reason.length > 72 ? `${reason.slice(0, 71)}…` : reason}`);
     const cls = s.state === 'offline' ? 'err' : (s.state === 'attention' || s.degraded ? 'warn' : 'ok');
