@@ -21,13 +21,13 @@ export class TrayTooltip {
         this._destroyed = false;
 
         this._box = new St.BoxLayout({
-            style_class: 'shoal-tooltip',
+            style_class: 'tray-tooltip',
             orientation: Clutter.Orientation.VERTICAL,
             reactive: false,
             visible: false,
         });
-        this._title_label = new St.Label({ style_class: 'shoal-tooltip-title' });
-        this._body_label = new St.Label({ style_class: 'shoal-tooltip-body', visible: false });
+        this._title_label = new St.Label({ style_class: 'tray-tooltip-title' });
+        this._body_label = new St.Label({ style_class: 'tray-tooltip-body', visible: false });
         this._body_label.clutter_text.line_wrap = true;
         this._box.add_child(this._title_label);
         this._box.add_child(this._body_label);
@@ -78,7 +78,7 @@ export class TrayTooltip {
             this._show_now();
             return GLib.SOURCE_REMOVE;
         });
-        GLib.Source.set_name_by_id(this._timer_id, '[shoal] tooltip-dwell');
+        GLib.Source.set_name_by_id(this._timer_id, '[tray] tooltip-dwell');
     }
 
     _apply_and_position(actor, content_provider) {

@@ -132,22 +132,22 @@ function verify_boundaries_and_invariants() {
         'core/tray/sni_properties.js', 'shell/tray/watcher.js', 'shell/tray/watcher_bus.js',
         'shell/tray/item_proxy.js', 'shell/tray/panel_icon.js', 'shell/tray/icon_resolver.js',
         'shell/tray/dbus_menu.js', 'shell/tray/menu_builder.js', 'shell/tray/legacy_tray.js',
-        'metadata.json', 'shell/schemas/org.gnome.shell.extensions.shoal.gschema.xml',
+        'metadata.json', 'shell/schemas/org.gnome.shell.extensions.tray.gschema.xml',
         'shell/ui/settings/rows.js', 'shell/ui/settings/tray_page.js', 'shell/ui/settings/icons_page.js',
         'shell/ui/settings/services_page.js', 'shell/ui/tray_tooltip.js', 'shell/ui/tray_drawer.js',
         'shell/ui/services/service_base.js', 'shell/ui/services/systemd_caffeine.js',
     ];
     const combined = check_files.map((rel) => read_text(GLib.build_filenamev([REPO_ROOT, rel]))).join('\n');
     const reqs = [
-        'export default class ShoalExtension extends Extension', 'this.watcher.destroy()',
+        'export default class TrayExtension extends Extension', 'this.watcher.destroy()',
         'fillPreferencesWindow(window)', 'Adw.PreferencesPage', 'close-request',
-        'Shoal Settings & About…', 'openPreferences', 'Star Shoal on GitHub',
+        'Tray Settings & About…', 'openPreferences', 'Star Tray on GitHub',
         'Tuition, Not Coffee — Help send my daughter to college',
         'https://ubermetroid.github.io/tuition-not-coffee',
         'Derived from Ubuntu AppIndicator Support', 'org.kde.StatusNotifierWatcher',
-        'org.freedesktop.StatusNotifierWatcher', '[shoal] sni-refresh', '[shoal] dbusmenu-reload',
-        '"51"', '"settings-schema": "org.gnome.shell.extensions.shoal"',
-        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.12.4', '"name": "Studio 2201: Shoal (System Tray)"',
+        'org.freedesktop.StatusNotifierWatcher', '[tray] sni-refresh', '[tray] dbusmenu-reload',
+        '"51"', '"settings-schema": "org.gnome.shell.extensions.tray"',
+        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.12.4', '"name": "Studio 2201: Tray (System Tray)"',
         'Sync Color Across Suite', 'sync_color_across_suite', 'BORDER_PRESETS',
         'this.unload_theme()', 'load_stylesheet(file)', 'Support &amp; Community',
         'NewMenu', 'NewIconThemePath', 'MAX_PATH_CACHE = 128', 'clear_icon_path_cache()',
@@ -187,35 +187,35 @@ function verify_tray_source_invariants() {
     has(panel, ['_setOpenedSubMenu', 'track_open_submenu', '_onDestroy()', 'super._onDestroy()',
         'Gio.FileIcon) this._icon.gicon = null;', '_open_context_menu', 'apply_indicator_visuals(',
         'get_drawer_key()', "startsWith(':')"], 'panel');
-    has(mb, ["'Loading…'", 'reactive: false', 'disconnect_signal', '_shoal_alive = true', '_shoal_alive = false',
+    has(mb, ["'Loading…'", 'reactive: false', 'disconnect_signal', '_tray_alive = true', '_tray_alive = false',
         'close_submenu_descendants(open_submenus, submenu, true)', 'Hide in Tray Drawer', 'Show on Top Bar'], 'mb');
     const rebuild_body = dm.slice(dm.indexOf('rebuild_popup_menu() {'), dm.indexOf('destroy() {'));
     has(dm, ['this._open_submenus.size > 0', 'this._menu_gen', 'this._layout_gen = 0;', 'depth + 1',
         'const gen = (this._layout_gen += 1);', 'if (gen !== this._layout_gen) return;', '!this.popup_menu?.isOpen',
-        'this._dirty = true', 'GLib.Source.remove(this._reload_timer)', 'target_menu._shoal_alive === false',
-        'sub_gen !== target_menu._shoal_sub_gen'], 'dbus_menu');
+        'this._dirty = true', 'GLib.Source.remove(this._reload_timer)', 'target_menu._tray_alive === false',
+        'sub_gen !== target_menu._tray_sub_gen'], 'dbus_menu');
     assert(!rebuild_body.includes('_layout_gen') && dm.slice(dm.indexOf('destroy() {')).includes('this._layout_gen += 1;') &&
         !dm.includes('_track_submenu') && !dm.includes('DBusCallFlags.NONE') && !proxy.includes('DBusCallFlags.NONE'), 'dm');
     has(res, ['GLib.file_test(cached_path', "prev_key === 'fallback'", 'PATH_CACHE.has(cache_key)',
         "typeof cached === 'number'", 'found ?? icon_rev', 'ICON_THEME_GEN += 1;', '`named:${ICON_THEME_GEN}:',
         'ICON_THEME.rescan_if_needed()', '!has_pixmaps(proxy, is_attn)', 'Boolean(proxy.icon_theme_path)',
-        'is_attn ? settings.attention_color_rgba()', 'shoal-attention-dot'], 'res');
+        'is_attn ? settings.attention_color_rgba()', 'tray-attention-dot'], 'res');
     assert(res.indexOf('prev_key ===') < res.indexOf('find_theme_file(proxy.') && !res.includes('set_bytes.length') &&
         res.indexOf('!has_pixmaps(proxy, is_attn)') < res.indexOf('has_themed_icon(wanted'), 'res order');
-    has(tip, ['reactive: false', 'visible: false', '350', '[shoal] tooltip-dwell', 'GLib.Source.remove',
+    has(tip, ['reactive: false', 'visible: false', '350', '[tray] tooltip-dwell', 'GLib.Source.remove',
         'scale_factor', '320 * scale', 'getWorkAreaForMonitor'], 'tip');
-    has(drw, ['pan-start-symbolic', 'compute_drawer_state', 'shoal-attention-dot', 'build_icon_inline_style',
+    has(drw, ['pan-start-symbolic', 'compute_drawer_state', 'tray-attention-dot', 'build_icon_inline_style',
         'update_for_actor', 'this._tooltip?.hide(this)', 'super._onDestroy()', 'sync_center_spacer',
-        'shoal-center-spacer'], 'drw');
-    assert(!drw.includes('shoal-drawer-dots.svg') && tp.includes('Show Hover Tooltips') && tp.includes('Restore') &&
+        'tray-center-spacer'], 'drw');
+    assert(!drw.includes('tray-drawer-dots.svg') && tp.includes('Show Hover Tooltips') && tp.includes('Restore') &&
         ip.includes('Show Attention Dot Badge') &&
         read('shell/ui/settings/services_page.js').includes('Show Caffeine Keep-Awake Indicator'), 'prefs');
     assert(read('shell/ui/services/service_base.js').includes('this._opts.on_menu_open?.(btn.menu)'), 'srv menu');
     has(read('shell/ui/services/sysupdate_indicator.js'), ['JobRemoved', 'Acquire', 'Install'], 'sysupdate');
     has(read('shell/ui/services/tailscale_indicator.js'), ['http://127.0.0.1:18789', '/health',
-        'openclaw-gateway.service', 'shell-state.json', 'shoal-bridge.sock', 'on_primary_click', 'Dismiss All'], 'openclaw');
-    has(read('shell/ui/services/podman_indicator.js'), ['statusArea?.kelp', 'Hide in Tray Drawer'], 'kelp_tray');
-    assert(read('shell/icons/shoal-openclaw-symbolic.svg').includes('<svg'), 'openclaw icon');
+        'openclaw-gateway.service', 'shell-state.json', 'tray-bridge.sock', 'on_primary_click', 'Dismiss All'], 'openclaw');
+    has(read('shell/ui/services/podman_indicator.js'), ['statusArea?.tile', 'Hide in Tray Drawer'], 'tile_tray');
+    assert(read('shell/icons/tray-openclaw-symbolic.svg').includes('<svg'), 'openclaw icon');
 }
 function verify_installed_layout() {
     const dist = GLib.build_filenamev([REPO_ROOT, 'dist']);

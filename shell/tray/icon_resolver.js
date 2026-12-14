@@ -118,7 +118,7 @@ export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
             if (prev_key === px_key) return null;
             return { key: px_key, gicon: build_pixmap_content(best) };
         } catch (err) {
-            console.warn('[shoal] Pixmap icon render failed:', err);
+            console.warn('[tray] Pixmap icon render failed:', err);
         }
     }
 
@@ -138,21 +138,21 @@ export function sync_icon_effect(actor, current_fx, name, active, make_fx, apply
 
 export function apply_icon_effects(actor, fx_state, settings) {
     const fx = compute_effect_params(settings.icon_saturation(), settings.icon_brightness(), settings.icon_contrast());
-    fx_state.desat = sync_icon_effect(actor, fx_state.desat, 'shoal-desaturate', fx.has_desaturate,
+    fx_state.desat = sync_icon_effect(actor, fx_state.desat, 'tray-desaturate', fx.has_desaturate,
         () => new Clutter.DesaturateEffect({ factor: fx.desaturate }), (e) => e.set_factor(fx.desaturate));
-    fx_state.bc = sync_icon_effect(actor, fx_state.bc, 'shoal-bc', fx.has_brightness_contrast,
+    fx_state.bc = sync_icon_effect(actor, fx_state.bc, 'tray-bc', fx.has_brightness_contrast,
         () => new Clutter.BrightnessContrastEffect(),
         (e) => [e.set_brightness(fx.brightness), e.set_contrast(fx.contrast)]);
 }
 export function create_indicator_stack(fallback_icon_name = 'application-x-executable-symbolic', gicon = null) {
-    const box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
+    const box = new St.BoxLayout({ style_class: 'panel-status-menu-box tray-indicator-box' });
     const stack = new St.Widget({ layout_manager: new Clutter.BinLayout() });
     const icon = new St.Icon({
-        gicon, fallback_icon_name, style_class: 'system-status-icon shoal-indicator-icon',
+        gicon, fallback_icon_name, style_class: 'system-status-icon tray-indicator-icon',
         x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
     });
     const attn_dot = new St.Widget({
-        style_class: 'shoal-attention-dot', visible: false, x_expand: true, y_expand: true,
+        style_class: 'tray-attention-dot', visible: false, x_expand: true, y_expand: true,
         x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START,
     });
     stack.add_child(icon);
@@ -162,10 +162,10 @@ export function create_indicator_stack(fallback_icon_name = 'application-x-execu
 }
 export function apply_indicator_visuals(btn, icon, attn_dot, fx_state, settings, is_attn) {
     if (!btn || !icon || !settings) return;
-    if (settings.compact_mode()) btn.add_style_class_name('shoal-indicator-compact');
-    else btn.remove_style_class_name('shoal-indicator-compact');
-    if (is_attn) btn.add_style_class_name('shoal-indicator-attention');
-    else btn.remove_style_class_name('shoal-indicator-attention');
+    if (settings.compact_mode()) btn.add_style_class_name('tray-indicator-compact');
+    else btn.remove_style_class_name('tray-indicator-compact');
+    if (is_attn) btn.add_style_class_name('tray-indicator-attention');
+    else btn.remove_style_class_name('tray-indicator-attention');
     const raw_sz = settings.icon_size();
     icon.icon_size = raw_sz > 0 ? compute_effective_icon_size(raw_sz) : -1;
     const attn_color = is_attn ? settings.attention_color_rgba() : '';

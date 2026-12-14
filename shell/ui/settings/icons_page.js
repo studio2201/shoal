@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Shoal icon sizing, effects and suite colour preferences page.
+// The Tray icon sizing, effects and suite colour preferences page.
 
 import Adw from 'gi://Adw';
 import Gdk from 'gi://Gdk';
@@ -84,7 +84,7 @@ function add_color_group(page, settings) {
 
     const sync_row = new Adw.ActionRow({
         title: 'Sync Color Across Suite',
-        subtitle: 'Apply this accent color to all installed Studio 2201 extensions (Coral, Kelp, Reef, Seabed, Shoal)',
+        subtitle: 'Apply this accent color to all installed Studio 2201 extensions (Grid, Tile, Dock, Desk, Tray)',
     });
     const sync_btn = new Gtk.Button({ label: 'Sync Suite Color', valign: Gtk.Align.CENTER, css_classes: ['pill'] });
     color_btn.connect('notify::rgba', () => {
@@ -96,7 +96,7 @@ function add_color_group(page, settings) {
     const preset_labels = [...BORDER_PRESETS.map(([label]) => label), 'Custom Color'];
     const init_idx = preset_index(settings.attention_color_rgba());
     const [preset_row, preset_combo] = make_combo_row(
-        'Quick Color Presets', 'One-click presets matching Kelp, Reef, Coral, and Seabed',
+        'Quick Color Presets', 'One-click presets matching Tile, Dock, Grid, and Desk',
         preset_labels, init_idx >= 0 ? init_idx : BORDER_PRESETS.length,
         (idx) => {
             if (idx >= 0 && idx < BORDER_PRESETS.length) {

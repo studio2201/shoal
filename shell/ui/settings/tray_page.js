@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Shoal tray placement and mouse action preferences page.
+// The Tray tray placement and mouse action preferences page.
 
 import Adw from 'gi://Adw';
 import GLib from 'gi://GLib';
@@ -17,7 +17,7 @@ const TRAY_KEYS = [
 function add_panel_group(page, settings) {
     const group = new Adw.PreferencesGroup({
         title: 'Top Bar Placement &amp; Spacing',
-        description: 'Choose where Shoal anchors application indicators in the GNOME Shell top bar',
+        description: 'Choose where Tray anchors application indicators in the GNOME Shell top bar',
     });
     const pos_labels = ['Right Box — Near Quick Settings (Default)', 'Center Box — Near Clock',
         'Left Box — Near Activities'];
@@ -76,13 +76,13 @@ function add_actions_group(page, settings) {
         settings.scroll_enabled(), (v) => settings.set_scroll_enabled(v),
     );
     const [men_row, men_sw] = make_switch_row(
-        'Show "Shoal Settings &amp; About…" in Tray Menus',
-        'Append a quick shortcut to open Shoal Preferences from any indicator menu',
+        'Show "Tray Settings &amp; About…" in Tray Menus',
+        'Append a quick shortcut to open Tray Preferences from any indicator menu',
         settings.show_settings_in_menu(), (v) => settings.set_show_settings_in_menu(v),
     );
     for (const r of [mid_row, tip_row, scr_row, men_row]) group.add(r);
     const reset_row = new Adw.ActionRow({
-        title: 'Reset to Shoal Defaults',
+        title: 'Reset to Tray Defaults',
         subtitle: 'Restore Right Box placement, compact spacing, full-color icons, and default mouse actions',
     });
     const reset_btn = new Gtk.Button({

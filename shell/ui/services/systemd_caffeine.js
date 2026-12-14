@@ -5,7 +5,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { summarize_systemd_units } from '../../../core/tray/service_parsers.js';
-import { append_shoal_menu_items } from '../../tray/menu_builder.js';
+import { append_tray_menu_items } from '../../tray/menu_builder.js';
 import {
     ServiceButton, add_menu_item, dbus_call_async, systemd_unit_action_async,
 } from './service_base.js';
@@ -56,9 +56,9 @@ export class SystemdMonitorIndicator {
         this._destroyed = false;
         this._btn = new ServiceButton(settings, extension, {
             drawer_key: 'systemd',
-            area_id: 'shoal-systemd',
+            area_id: 'tray-systemd',
             title: 'Systemd Units',
-            icon_file: 'shoal-systemd-symbolic.svg',
+            icon_file: 'tray-systemd-symbolic.svg',
             fallback_icon: 'system-run-symbolic',
             default_summary: summarize_systemd_units([]),
             is_enabled: (s) => s.show_systemd_indicator(),
@@ -112,7 +112,7 @@ export class SystemdMonitorIndicator {
             menu.addMenuItem(sub);
         }
         add_menu_item(menu, 'Refresh Units', () => this.refresh());
-        append_shoal_menu_items(menu, this._extension, this._settings, 'systemd', true);
+        append_tray_menu_items(menu, this._extension, this._settings, 'systemd', true);
     }
 
     destroy() {
@@ -133,9 +133,9 @@ export class CaffeineIndicator {
         this._destroyed = false;
         this._btn = new ServiceButton(settings, extension, {
             drawer_key: 'caffeine',
-            area_id: 'shoal-caffeine',
+            area_id: 'tray-caffeine',
             title: 'Caffeine',
-            icon_file: 'shoal-caffeine-symbolic.svg',
+            icon_file: 'tray-caffeine-symbolic.svg',
             fallback_icon: 'preferences-desktop-screensaver-symbolic',
             default_summary: this._make_summary(false),
             is_enabled: (s) => s.show_caffeine_indicator(),
@@ -191,7 +191,7 @@ export class CaffeineIndicator {
             this._uninhibit_cookie(cookie);
             return;
         }
-        const params = new GLib.Variant('(susu)', ['shoal@studio2201.github.io', 0, 'Keep Awake via Shoal', INHIBIT_FLAGS]);
+        const params = new GLib.Variant('(susu)', ['tray@studio2201.github.io', 0, 'Keep Awake via Tray', INHIBIT_FLAGS]);
         const [res, err] = await dbus_call_async(
             Gio.BusType.SESSION, SESSION_MGR, SESSION_PATH, SESSION_MGR, 'Inhibit', params, null,
         );
@@ -201,7 +201,7 @@ export class CaffeineIndicator {
             return;
         }
         if (err || !cookie) {
-            console.warn('[shoal] Caffeine Inhibit failed:', err);
+            console.warn('[tray] Caffeine Inhibit failed:', err);
             this._awake = false;
             this._btn.set_summary(this._make_summary(false));
             return;
@@ -223,7 +223,7 @@ export class CaffeineIndicator {
         add_menu_item(menu, s.title, null, false);
         add_menu_item(menu, this._awake ? 'Disable Caffeine' : 'Enable Caffeine', () => this._toggle_awake());
         add_menu_item(menu, 'Keep Awake (1 Hour)', () => this._awake_for_hour());
-        append_shoal_menu_items(menu, this._extension, this._settings, 'caffeine', true);
+        append_tray_menu_items(menu, this._extension, this._settings, 'caffeine', true);
     }
 
     destroy() {

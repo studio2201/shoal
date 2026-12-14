@@ -44,7 +44,7 @@ export class LegacyTray {
             mgr.manage_screen(Main.panel);
             this.tray_manager = mgr;
         } catch (err) {
-            console.warn('[shoal] Legacy tray init failed:', err);
+            console.warn('[tray] Legacy tray init failed:', err);
             if (mgr) {
                 for (const id of this._signals) disconnect_signal(mgr, id);
             }
@@ -98,13 +98,13 @@ export class LegacyTray {
         tray_icon.set_x_align(Clutter.ActorAlign.CENTER);
         tray_icon.set_y_align(Clutter.ActorAlign.CENTER);
 
-        const btn = new PanelMenu.Button(0.5, 'Shoal Legacy Tray Icon', false);
+        const btn = new PanelMenu.Button(0.5, 'Tray Legacy Tray Icon', false);
         btn._clickGesture.set_enabled(false);
-        btn.add_style_class_name('shoal-indicator');
-        btn.add_style_class_name('shoal-legacy-tray-icon');
-        if (this.settings.compact_mode()) btn.add_style_class_name('shoal-indicator-compact');
+        btn.add_style_class_name('tray-indicator');
+        btn.add_style_class_name('tray-legacy-tray-icon');
+        if (this.settings.compact_mode()) btn.add_style_class_name('tray-indicator-compact');
 
-        const box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
+        const box = new St.BoxLayout({ style_class: 'panel-status-menu-box tray-indicator-box' });
         box.add_child(tray_icon);
         btn.add_child(box);
 
@@ -117,7 +117,7 @@ export class LegacyTray {
         this._apply_icon_fx(tray_icon, entry);
 
         this._seq += 1;
-        const role = `shoal-legacy-${this._seq}`;
+        const role = `tray-legacy-${this._seq}`;
         const pos = resolve_panel_box_name(this.settings.tray_pos());
         const order = this.settings.tray_order() + this._buttons.size;
         try {
@@ -125,7 +125,7 @@ export class LegacyTray {
             entry.destroy_id = tray_icon.connect('destroy', () => this._on_icon_removed(tray_icon));
             this._buttons.set(tray_icon, entry);
         } catch (err) {
-            console.warn('[shoal] Legacy tray addToStatusArea failed:', role, err);
+            console.warn('[tray] Legacy tray addToStatusArea failed:', role, err);
             disconnect_signal(btn, evt_id);
             if (tray_icon.get_parent() === box) box.remove_child(tray_icon);
             entry.desat_fx = entry.bc_fx = null;
@@ -160,16 +160,16 @@ export class LegacyTray {
             this.settings.icon_brightness(),
             this.settings.icon_contrast(),
         );
-        this._sync_effect(icon, entry, 'desat_fx', 'shoal-desaturate', fx.has_desaturate,
+        this._sync_effect(icon, entry, 'desat_fx', 'tray-desaturate', fx.has_desaturate,
             () => new Clutter.DesaturateEffect({ factor: fx.desaturate }), (e) => e.set_factor(fx.desaturate));
-        this._sync_effect(icon, entry, 'bc_fx', 'shoal-bc', fx.has_brightness_contrast,
+        this._sync_effect(icon, entry, 'bc_fx', 'tray-bc', fx.has_brightness_contrast,
             () => new Clutter.BrightnessContrastEffect(),
             (e) => {
                 e.set_brightness(fx.brightness);
                 e.set_contrast(fx.contrast);
             });
-        if (this.settings.compact_mode()) entry.btn.add_style_class_name('shoal-indicator-compact');
-        else entry.btn.remove_style_class_name('shoal-indicator-compact');
+        if (this.settings.compact_mode()) entry.btn.add_style_class_name('tray-indicator-compact');
+        else entry.btn.remove_style_class_name('tray-indicator-compact');
     }
 
     _on_icon_removed(tray_icon) {
@@ -183,7 +183,7 @@ export class LegacyTray {
         try {
             entry.btn.destroy();
         } catch (err) {
-            console.debug('[shoal] Legacy tray button destroy failed:', err);
+            console.debug('[tray] Legacy tray button destroy failed:', err);
         }
     }
 
@@ -196,7 +196,7 @@ export class LegacyTray {
                 icon.opacity = opacity;
                 this._apply_icon_fx(icon, entry);
             } catch (err) {
-                console.warn('[shoal] Legacy tray refresh_style failed:', err);
+                console.warn('[tray] Legacy tray refresh_style failed:', err);
             }
         }
     }
@@ -206,7 +206,7 @@ export class LegacyTray {
             try {
                 this._sync_btn_menu(entry);
             } catch (err) {
-                console.warn('[shoal] Legacy tray refresh_menus failed:', err);
+                console.warn('[tray] Legacy tray refresh_menus failed:', err);
             }
         }
     }
@@ -237,7 +237,7 @@ export class LegacyTray {
             try {
                 this.tray_manager.unmanage_screen();
             } catch (err) {
-                console.debug('[shoal] Legacy tray unmanage_screen failed:', err);
+                console.debug('[tray] Legacy tray unmanage_screen failed:', err);
             }
             this.tray_manager = null;
         }

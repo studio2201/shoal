@@ -6,7 +6,7 @@ import Gio from 'gi://Gio';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { summarize_sysupdate_state } from '../../../core/tray/service_parsers.js';
-import { append_shoal_menu_items } from '../../tray/menu_builder.js';
+import { append_tray_menu_items } from '../../tray/menu_builder.js';
 import { ServiceButton, add_menu_item, dbus_call_async } from './service_base.js';
 
 const SYSUPD_DEST = 'org.freedesktop.sysupdate1';
@@ -28,9 +28,9 @@ export class SysupdateIndicator {
         this._job_subs = [];
         this._btn = new ServiceButton(settings, extension, {
             drawer_key: 'sysupdate',
-            area_id: 'shoal-sysupdate',
+            area_id: 'tray-sysupdate',
             title: 'OS Updates',
-            icon_file: 'shoal-sysupdate-symbolic.svg',
+            icon_file: 'tray-sysupdate-symbolic.svg',
             fallback_icon: 'software-update-available-symbolic',
             default_summary: summarize_sysupdate_state('', '', []),
             is_enabled: (s) => s.show_sysupdate_indicator(),
@@ -197,7 +197,7 @@ export class SysupdateIndicator {
         dbus_call_async(
             Gio.BusType.SYSTEM, 'org.freedesktop.login1', '/org/freedesktop/login1',
             'org.freedesktop.login1.Manager', 'Reboot', new GLib.Variant('(b)', [true]), cancel,
-            (_r, err) => { if (err && !cancel.is_cancelled()) console.warn('[shoal] Reboot failed:', err); },
+            (_r, err) => { if (err && !cancel.is_cancelled()) console.warn('[tray] Reboot failed:', err); },
         );
     }
 
@@ -220,7 +220,7 @@ export class SysupdateIndicator {
         if (this._active_job_path) add_menu_item(menu, 'Cancel Update', () => this._cancel_active_job());
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         add_menu_item(menu, this._staged ? 'Reboot Now (Update Staged)' : 'Reboot Now', () => this._reboot_now());
-        append_shoal_menu_items(menu, this._extension, this._settings, 'sysupdate', true);
+        append_tray_menu_items(menu, this._extension, this._settings, 'sysupdate', true);
     }
 
     destroy() {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Pure HTTP/UNIX response decoder and state parsers for optional Shoal services.
+// Pure HTTP/UNIX response decoder and state parsers for optional Tray services.
 
 const MAX_PEERS = 15;
 const MAX_CONTAINERS = 20;
@@ -227,7 +227,7 @@ export function summarize_systemd_units(entries) {
     if (list.length === 0) {
         return {
             needs_attention: false, failed_count: 0, active_count: 0, entries: [],
-            title: 'Systemd · No Watched Units', body: 'Add units in Shoal Settings',
+            title: 'Systemd · No Watched Units', body: 'Add units in Tray Settings',
         };
     }
     const active_count = list.filter((e) => e.active_state === 'active').length;

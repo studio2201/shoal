@@ -1,36 +1,36 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Shoal compositor stylesheet for StatusNotifier, AppIndicator, and legacy XWayland tray icons. */
+/* Tray compositor stylesheet for StatusNotifier, AppIndicator, and legacy XWayland tray icons. */
 
-.shoal-indicator {
+.tray-indicator {
     -natural-hpadding: 8px;
     -minimum-hpadding: 6px;
 }
 
-.shoal-indicator-compact {
+.tray-indicator-compact {
     -natural-hpadding: 4px;
     -minimum-hpadding: 3px;
 }
 
-.shoal-indicator-box {
+.tray-indicator-box {
     spacing: 4px;
 }
 
-.shoal-indicator-label {
+.tray-indicator-label {
     font-size: 0.9em;
 }
 
-.shoal-legacy-tray-icon {
+.tray-legacy-tray-icon {
     padding: 0px 2px;
 }
 
-.shoal-attention-dot {
+.tray-attention-dot {
     width: 6px;
     height: 6px;
     border-radius: 3px;
     margin: 1px;
 }
 
-.shoal-tooltip {
+.tray-tooltip {
     background-color: rgba(30, 30, 30, 0.94);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 8px;
@@ -40,28 +40,28 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
-.shoal-tooltip-title {
+.tray-tooltip-title {
     color: #ffffff;
     font-weight: bold;
     font-size: 0.95em;
 }
 
-.shoal-tooltip-body {
+.tray-tooltip-body {
     color: rgba(255, 255, 255, 0.82);
     font-size: 0.85em;
 }
 
-.shoal-oc-box {
+.tray-oc-box {
     spacing: 10px;
     padding: 12px 14px;
     width: 340px;
 }
 
-.shoal-oc-row {
+.tray-oc-row {
     spacing: 8px;
 }
 
-.shoal-oc-entry {
+.tray-oc-entry {
     background-color: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 10px;
@@ -71,12 +71,12 @@
     font-size: 0.95em;
 }
 
-.shoal-oc-entry:focus {
+.tray-oc-entry:focus {
     border: 1px solid rgba(98, 160, 234, 0.85);
     background-color: rgba(255, 255, 255, 0.12);
 }
 
-.shoal-oc-send {
+.tray-oc-send {
     background-color: rgba(98, 160, 234, 0.25);
     border: 1px solid rgba(98, 160, 234, 0.5);
     border-radius: 10px;
@@ -85,11 +85,11 @@
     color: #ffffff;
 }
 
-.shoal-oc-send:hover {
+.tray-oc-send:hover {
     background-color: rgba(98, 160, 234, 0.42);
 }
 
-.shoal-oc-attn {
+.tray-oc-attn {
     background-color: rgba(245, 166, 35, 0.2);
     border: 1px solid rgba(245, 166, 35, 0.45);
     border-radius: 8px;
@@ -99,13 +99,13 @@
     color: #ffd584;
 }
 
-.shoal-oc-foot {
+.tray-oc-foot {
     spacing: 8px;
     font-size: 0.82em;
     color: rgba(255, 255, 255, 0.65);
 }
 
-.shoal-oc-link {
+.tray-oc-link {
     background-color: rgba(255, 255, 255, 0.08);
     border-radius: 7px;
     padding: 3px 9px;
@@ -113,10 +113,10 @@
     color: rgba(255, 255, 255, 0.9);
 }
 
-.shoal-oc-link:hover {
+.tray-oc-link:hover {
     background-color: rgba(255, 255, 255, 0.16);
 }
 
-.shoal-oc-ok { color: #57e389; }
-.shoal-oc-warn { color: #ffd584; }
-.shoal-oc-err { color: #f66151; }
+.tray-oc-ok { color: #57e389; }
+.tray-oc-warn { color: #ffd584; }
+.tray-oc-err { color: #f66151; }

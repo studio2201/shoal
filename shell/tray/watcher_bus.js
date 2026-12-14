@@ -30,12 +30,12 @@ export class WatcherBus {
             this.fdo_dbus_impl = Gio.DBusExportedObject.wrapJSObject(FDO_WATCHER_XML, this);
             this.fdo_dbus_impl.export(Gio.DBus.session, WATCHER_PATH);
         } catch (err) {
-            console.warn('[shoal] WatcherBus D-Bus export failed:', err);
+            console.warn('[tray] WatcherBus D-Bus export failed:', err);
             for (const imp of [this.dbus_impl, this.fdo_dbus_impl]) {
                 try {
                     imp?.unexport();
                 } catch (unexport_err) {
-                    console.debug('[shoal] WatcherBus unexport cleanup failed:', unexport_err);
+                    console.debug('[tray] WatcherBus unexport cleanup failed:', unexport_err);
                 }
             }
             this.dbus_impl = null;
@@ -99,7 +99,7 @@ export class WatcherBus {
             try {
                 imp?.emit_signal(sig, arg);
             } catch (err) {
-                console.debug('[shoal] WatcherBus emit_signal failed:', sig, err);
+                console.debug('[tray] WatcherBus emit_signal failed:', sig, err);
             }
         }
     }
@@ -110,7 +110,7 @@ export class WatcherBus {
             try {
                 imp?.emit_property_changed('RegisteredStatusNotifierItems', val);
             } catch (err) {
-                console.debug('[shoal] WatcherBus emit_property_changed failed:', err);
+                console.debug('[tray] WatcherBus emit_property_changed failed:', err);
             }
         }
     }
@@ -136,7 +136,7 @@ export class WatcherBus {
                     }
                 } catch (err) {
                     if (!err?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) {
-                        console.warn('[shoal] D-Bus ListNames scan failed:', err);
+                        console.warn('[tray] D-Bus ListNames scan failed:', err);
                     }
                 }
             },
@@ -152,7 +152,7 @@ export class WatcherBus {
             try {
                 Gio.bus_unown_name(id);
             } catch (err) {
-                console.debug('[shoal] WatcherBus unown_name failed:', err);
+                console.debug('[tray] WatcherBus unown_name failed:', err);
             }
         }
         this._owned_names.length = 0;
@@ -161,7 +161,7 @@ export class WatcherBus {
             try {
                 imp?.unexport();
             } catch (err) {
-                console.debug('[shoal] WatcherBus unexport failed:', err);
+                console.debug('[tray] WatcherBus unexport failed:', err);
             }
         }
         this.dbus_impl = null;

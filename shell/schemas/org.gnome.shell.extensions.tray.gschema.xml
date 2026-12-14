@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<schemalist gettext-domain="shoal@studio2201.github.io">
-  <schema id="org.gnome.shell.extensions.shoal" path="/org/gnome/shell/extensions/shoal/">
+<schemalist gettext-domain="tray@studio2201.github.io">
+  <schema id="org.gnome.shell.extensions.tray" path="/org/gnome/shell/extensions/tray/">
     <key name="tray-pos" type="s">
       <default>'right'</default>
       <summary>Top bar position for tray indicators</summary>
@@ -14,7 +14,7 @@
     <key name="compact-mode" type="b">
       <default>true</default>
       <summary>Compact horizontal spacing between tray icons</summary>
-      <description>Reduces horizontal padding between Shoal top-bar indicators.</description>
+      <description>Reduces horizontal padding between Tray top-bar indicators.</description>
     </key>
     <key name="icon-size" type="u">
       <default>0</default>
@@ -58,8 +58,8 @@
     </key>
     <key name="show-settings-in-menu" type="b">
       <default>true</default>
-      <summary>Show Shoal Settings shortcut in indicator menus</summary>
-      <description>Appends a "Shoal Settings &amp; About…" item to indicator popup menus.</description>
+      <summary>Show Tray Settings shortcut in indicator menus</summary>
+      <description>Appends a "Tray Settings &amp; About…" item to indicator popup menus.</description>
     </key>
     <key name="attention-color-rgba" type="s">
       <default>'rgb(255,0,0)'</default>
@@ -69,7 +69,7 @@
     <key name="hidden-apps" type="as">
       <default>[]</default>
       <summary>App IDs collapsed into the inline tray drawer</summary>
-      <description>Normalized application keys hidden from the main top bar into the expandable Shoal tray drawer.</description>
+      <description>Normalized application keys hidden from the main top bar into the expandable Tray tray drawer.</description>
     </key>
     <key name="show-tooltips" type="b">
       <default>true</default>
@@ -116,10 +116,10 @@
       <summary>Show OpenClaw system health top-bar indicator</summary>
       <description>Monitors local OpenClaw gateway status, scheduled health checks, and service controls in the top bar.</description>
     </key>
-    <key name="show-kelp-in-tray" type="b">
+    <key name="show-tile-in-tray" type="b">
       <default>false</default>
-      <summary>Integrate Kelp icon into Shoal tray</summary>
-      <description>Adopts the Kelp auto-tiler top-bar icon into Shoal tray ordering, compact styling, and the inline drawer.</description>
+      <summary>Integrate Tile icon into Tray tray</summary>
+      <description>Adopts the Tile auto-tiler top-bar icon into Tray tray ordering, compact styling, and the inline drawer.</description>
     </key>
     <key name="watched-systemd-units" type="as">
       <default>['sshd.service', 'syncthing.service', 'tailscaled.service']</default>

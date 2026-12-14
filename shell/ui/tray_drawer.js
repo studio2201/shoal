@@ -50,29 +50,29 @@ export function relayout_tray_containers(target, start_idx, expand_right, drawer
     }
     return idx;
 }
-const ShoalDrawerButton = GObject.registerClass(
-class ShoalDrawerButton extends PanelMenu.Button {
+const TrayDrawerButton = GObject.registerClass(
+class TrayDrawerButton extends PanelMenu.Button {
     _init(on_toggle, tooltip) {
-        super._init(0.5, 'Shoal Tray Drawer', true);
+        super._init(0.5, 'Tray Tray Drawer', true);
         this._clickGesture.set_enabled(false);
         this._on_toggle = on_toggle;
         this._tooltip = tooltip;
         this._hidden_count = 0;
         this._expanded = false;
         this._destroyed = false;
-        this.add_style_class_name('shoal-indicator');
-        this.add_style_class_name('shoal-drawer-button');
+        this.add_style_class_name('tray-indicator');
+        this.add_style_class_name('tray-drawer-button');
         this.visible = false;
-        const box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
+        const box = new St.BoxLayout({ style_class: 'panel-status-menu-box tray-indicator-box' });
         const stack = new St.Widget({ layout_manager: new Clutter.BinLayout() });
         this._icon = new St.Icon({
             icon_name: 'pan-start-symbolic',
-            style_class: 'system-status-icon shoal-drawer-icon',
+            style_class: 'system-status-icon tray-drawer-icon',
             x_expand: true, y_expand: true,
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
         });
         this._attn_dot = new St.Widget({
-            style_class: 'shoal-attention-dot',
+            style_class: 'tray-attention-dot',
             visible: false,
             x_expand: true, y_expand: true,
             x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START,
@@ -134,13 +134,13 @@ export class TrayDrawer {
         this._expanded = this._destroyed = false;
         this._spacer_idle_id = 0;
         this._anim = null;
-        this._spacer = new St.Widget({ reactive: false, style_class: 'shoal-center-spacer', width: 0, visible: false });
-        this.button = new ShoalDrawerButton(() => this.toggle(), tooltip);
+        this._spacer = new St.Widget({ reactive: false, style_class: 'tray-center-spacer', width: 0, visible: false });
+        this.button = new TrayDrawerButton(() => this.toggle(), tooltip);
         const pos = resolve_panel_box_name(this._settings.tray_pos());
         try {
-            Main.panel.addToStatusArea('shoal-tray-drawer', this.button, this._settings.tray_order(), pos);
+            Main.panel.addToStatusArea('tray-tray-drawer', this.button, this._settings.tray_order(), pos);
         } catch (err) {
-            console.warn('[shoal] Drawer addToStatusArea failed:', err);
+            console.warn('[tray] Drawer addToStatusArea failed:', err);
         }
         this.sync();
     }
@@ -171,7 +171,7 @@ export class TrayDrawer {
             if (!this._destroyed && !this._anim) this.sync_center_spacer();
             return GLib.SOURCE_REMOVE;
         });
-        GLib.Source.set_name_by_id(this._spacer_idle_id, '[shoal] spacer-sync');
+        GLib.Source.set_name_by_id(this._spacer_idle_id, '[tray] spacer-sync');
     }
     sync_center_spacer() {
         if (this._destroyed || !this._spacer || !this._settings) return;
@@ -189,13 +189,13 @@ export class TrayDrawer {
         const date_c = Main.panel.statusArea?.dateMenu?.container;
         const kids = cbox.get_children();
         const date_idx = date_c ? kids.indexOf(date_c) : -1;
-        let shoal_w = 0;
+        let tray_w = 0;
         for (let i = Math.max(0, date_idx + 1); date_idx >= 0 && i < kids.length; i += 1) {
-            if (kids[i].visible) shoal_w += kids[i].get_preferred_width(-1)[1];
+            if (kids[i].visible) tray_w += kids[i].get_preferred_width(-1)[1];
         }
         const date_w = date_c?.get_preferred_width(-1)?.[1] ?? 0;
         const left_w = Main.panel._leftBox?.get_preferred_width(-1)?.[1] ?? 0;
-        const target_w = compute_center_spacer_width(shoal_w, Main.panel.width, date_w, left_w);
+        const target_w = compute_center_spacer_width(tray_w, Main.panel.width, date_w, left_w);
         Object.assign(this._spacer, { visible: target_w > 0, width: target_w });
     }
     animate_items(items, expand_right) {
@@ -223,8 +223,8 @@ export class TrayDrawer {
         this.button.visible = state.visible;
         this.button._icon.icon_name = state.icon_name;
         this.button.accessible_name = state.expanded ? 'Collapse hidden tray icons' : 'Expand hidden tray icons';
-        if (this._settings.compact_mode()) this.button.add_style_class_name('shoal-indicator-compact');
-        else this.button.remove_style_class_name('shoal-indicator-compact');
+        if (this._settings.compact_mode()) this.button.add_style_class_name('tray-indicator-compact');
+        else this.button.remove_style_class_name('tray-indicator-compact');
         const raw_sz = this._settings.icon_size();
         this.button._icon.icon_size = raw_sz > 0 ? compute_effective_icon_size(raw_sz) : -1;
         this.button._icon.style = build_icon_inline_style(raw_sz);

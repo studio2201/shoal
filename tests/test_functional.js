@@ -17,7 +17,7 @@ import { WatcherBus } from '../shell/tray/watcher_bus.js';
 const REPO_ROOT = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().get_path();
 const SERVICE_PROPS = ['show_syncthing_indicator', 'show_sysupdate_indicator', 'show_tailscale_indicator',
     'show_podman_indicator', 'show_systemd_indicator', 'show_caffeine_indicator', 'show_openclaw_indicator',
-    'show_kelp_in_tray'];
+    'show_tile_in_tray'];
 function assert(cond, msg) { if (!cond) throw new Error(`Verification failed: ${msg}`); }
 function rm_tree(path) {
     const f = Gio.File.new_for_path(path);
@@ -30,14 +30,14 @@ function rm_tree(path) {
     f.delete(null);
 }
 function build_settings(tmp_dir) {
-    const xml = 'org.gnome.shell.extensions.shoal.gschema.xml';
+    const xml = 'org.gnome.shell.extensions.tray.gschema.xml';
     const cp = (a, b) => Gio.File.new_for_path(a).copy(Gio.File.new_for_path(b), Gio.FileCopyFlags.OVERWRITE, null, null);
     cp(GLib.build_filenamev([REPO_ROOT, 'shell', 'schemas', xml]), GLib.build_filenamev([tmp_dir, xml]));
     assert(Gio.Subprocess.new(['glib-compile-schemas', '--strict', tmp_dir], Gio.SubprocessFlags.NONE).wait_check(null), 'sch');
     const src = Gio.SettingsSchemaSource.new_from_directory(tmp_dir, Gio.SettingsSchemaSource.get_default(), false);
     const mem = Gio.memory_settings_backend_new();
-    const ext = new Gio.Settings({ settings_schema: src.lookup('org.gnome.shell.extensions.shoal', true), backend: mem });
-    const sdir = GLib.build_filenamev([tmp_dir, 'shoal@studio2201.github.io', 'schemas']);
+    const ext = new Gio.Settings({ settings_schema: src.lookup('org.gnome.shell.extensions.tray', true), backend: mem });
+    const sdir = GLib.build_filenamev([tmp_dir, 'tray@studio2201.github.io', 'schemas']);
     GLib.mkdir_with_parents(sdir, 0o755);
     cp(GLib.build_filenamev([tmp_dir, 'gschemas.compiled']), GLib.build_filenamev([sdir, 'gschemas.compiled']));
     const s = new ExtensionSettings(ext);
@@ -209,10 +209,10 @@ async function verify_gtk_and_watcher(ext_settings, s, tmp_dir) {
     assert(regs.length === 3 && regs[0][2] === null && regs[2][0] === ':1.42' && regs[2][2] === ':1.42', 'WatcherBus');
     const mod = await import('../shell/tray/icon_resolver.js').catch(() => null);
     if (mod) {
-        const p = { icon_name: 'shoal-live-ic', attention_icon_name: '', icon_theme_path: tmp_dir,
+        const p = { icon_name: 'tray-live-ic', attention_icon_name: '', icon_theme_path: tmp_dir,
             icon_pixmap: [], attention_icon_pixmap: [], _icon_rev: 0 };
         const r1 = mod.resolve_proxy_icon(p, 16, 1, false, '');
-        GLib.file_set_contents(GLib.build_filenamev([tmp_dir, 'shoal-live-ic.png']), 'PNG');
+        GLib.file_set_contents(GLib.build_filenamev([tmp_dir, 'tray-live-ic.png']), 'PNG');
         assert(r1?.gicon instanceof Gio.ThemedIcon && !mod.resolve_proxy_icon(p, 16, 1, false, r1.key), 'neg cache');
         p._icon_rev = 1;
         mod.clear_icon_path_cache();
@@ -232,19 +232,19 @@ async function verify_gtk_and_watcher(ext_settings, s, tmp_dir) {
     const gres = '/usr/share/gnome-shell/org.gnome.Shell.Extensions.src.gresource';
     if (Gio.File.new_for_path(gres).query_exists(null)) try {
         Gio.resources_register(Gio.Resource.load(gres));
-        const { default: ShoalPreferences } = await import('../shell/prefs.js');
+        const { default: TrayPreferences } = await import('../shell/prefs.js');
         const win = new Adw.PreferencesWindow();
-        Object.assign(Object.create(ShoalPreferences.prototype),
+        Object.assign(Object.create(TrayPreferences.prototype),
             { getSettings: () => ext_settings }).fillPreferencesWindow(win);
         roots.push(win);
     } catch (e) { if (!String(e).includes('Typelib file for namespace')) throw e; }
     const s_labels = ['Show Syncthing Indicator', 'Show OpenClaw System Health Indicator',
-        'Integrate Kelp into Shoal Tray', 'Watched Systemd Units'];
+        'Integrate Tile into Tray Tray', 'Watched Systemd Units'];
     assert(s_labels.every((lbl) => check_labels(roots[3], Gtk, lbl)), 'Services labels missing');
     for (const root of roots) check_labels(root, Gtk);
     for (const [obj, sig] of sigs) obj.disconnect(sig);
 }
-const tmp_dir = GLib.dir_make_tmp('shoal-verify-XXXXXX');
+const tmp_dir = GLib.dir_make_tmp('tray-verify-XXXXXX');
 const { ext, s, mem } = build_settings(tmp_dir);
 verify_settings_and_geometry(s, ext, tmp_dir, mem);
 verify_dbus_and_sni_contracts();

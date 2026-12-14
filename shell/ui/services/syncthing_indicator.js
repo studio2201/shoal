@@ -32,9 +32,9 @@ export class SyncthingIndicator {
         this._destroyed = false;
         this._btn = new ServiceButton(settings, extension, {
             drawer_key: 'syncthing',
-            area_id: 'shoal-syncthing',
+            area_id: 'tray-syncthing',
             title: 'Syncthing',
-            icon_file: 'shoal-syncthing-symbolic.svg',
+            icon_file: 'tray-syncthing-symbolic.svg',
             fallback_icon: 'emblem-synchronizing-symbolic',
             default_summary: stc.summarize_syncthing_state(false, null, null, []),
             is_enabled: (s) => s.show_syncthing_indicator(),
@@ -116,8 +116,8 @@ export class SyncthingIndicator {
         this._prev_total_bytes = null;
         const icon = this._btn?.icon_actor;
         if (!icon) return;
-        icon.remove_transition('shoal-sync-spin');
-        icon.remove_transition('shoal-sync-settle');
+        icon.remove_transition('tray-sync-spin');
+        icon.remove_transition('tray-sync-settle');
         icon.rotation_angle_z = 0;
     }
     _sync_spin_animation(spinning) {
@@ -127,22 +127,22 @@ export class SyncthingIndicator {
             if (this._spinning) return;
             this._spinning = true;
             icon.pivot_point = new Graphene.Point({ x: 0.5, y: 0.5 });
-            icon.remove_transition('shoal-sync-settle');
-            icon.remove_transition('shoal-sync-spin');
+            icon.remove_transition('tray-sync-settle');
+            icon.remove_transition('tray-sync-spin');
             const tr = new Clutter.PropertyTransition({
                 property_name: 'rotation-angle-z', duration: 1600, repeat_count: -1,
                 progress_mode: Clutter.AnimationMode.LINEAR,
             });
             tr.set_from(0);
             tr.set_to(360);
-            icon.add_transition('shoal-sync-spin', tr);
+            icon.add_transition('tray-sync-spin', tr);
             return;
         }
         if (!this._spinning) return;
         this._spinning = false;
         const cur = ((icon.rotation_angle_z % 360) + 360) % 360;
-        icon.remove_transition('shoal-sync-spin');
-        icon.remove_transition('shoal-sync-settle');
+        icon.remove_transition('tray-sync-spin');
+        icon.remove_transition('tray-sync-settle');
         if (!icon.mapped || cur < 1 || cur > 359) {
             icon.rotation_angle_z = 0;
             return;
@@ -156,7 +156,7 @@ export class SyncthingIndicator {
         settle.connect('completed', () => {
             if (!this._destroyed && !this._spinning && this._btn?.icon_actor === icon) icon.rotation_angle_z = 0;
         });
-        icon.add_transition('shoal-sync-settle', settle);
+        icon.add_transition('tray-sync-settle', settle);
     }
     async _poll_rest(cancel) {
         if (!cancel || cancel.is_cancelled() || this._destroyed || !this._btn.active || !this._config) return;
@@ -223,19 +223,19 @@ export function create_openclaw_popover(actor, on_submit, on_open) {
     pop.actor.hide();
     const mgr = new PopupMenu.PopupMenuManager(actor);
     mgr.addMenu(pop);
-    const box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'shoal-oc-box' });
-    const attn_btn = new St.Button({ style_class: 'shoal-oc-attn', x_expand: true, visible: false });
+    const box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'tray-oc-box' });
+    const attn_btn = new St.Button({ style_class: 'tray-oc-attn', x_expand: true, visible: false });
     attn_btn.connect('clicked', on_open);
-    const row = new St.BoxLayout({ style_class: 'shoal-oc-row' });
-    const entry = new St.Entry({ hint_text: 'Ask OpenClaw…', style_class: 'shoal-oc-entry', can_focus: true, x_expand: true });
+    const row = new St.BoxLayout({ style_class: 'tray-oc-row' });
+    const entry = new St.Entry({ hint_text: 'Ask OpenClaw…', style_class: 'tray-oc-entry', can_focus: true, x_expand: true });
     const entry_id = entry.clutter_text.connect('activate', on_submit);
-    const send_btn = new St.Button({ label: '↵', style_class: 'shoal-oc-send' });
+    const send_btn = new St.Button({ label: '↵', style_class: 'tray-oc-send' });
     send_btn.connect('clicked', on_submit);
     row.add_child(entry);
     row.add_child(send_btn);
-    const foot = new St.BoxLayout({ style_class: 'shoal-oc-foot' });
-    const foot_lbl = new St.Label({ text: '● Ready', style_class: 'shoal-oc-ok', x_expand: true });
-    const open_btn = new St.Button({ label: 'Open UI ↗', style_class: 'shoal-oc-link' });
+    const foot = new St.BoxLayout({ style_class: 'tray-oc-foot' });
+    const foot_lbl = new St.Label({ text: '● Ready', style_class: 'tray-oc-ok', x_expand: true });
+    const open_btn = new St.Button({ label: 'Open UI ↗', style_class: 'tray-oc-link' });
     open_btn.connect('clicked', on_open);
     foot.add_child(foot_lbl);
     foot.add_child(open_btn);
@@ -251,6 +251,6 @@ export function sync_openclaw_popover(ui, s, dot) {
     ui.attn_btn.visible = Boolean(reason);
     if (reason) ui.attn_btn.set_label(`▲ ${reason.length > 72 ? `${reason.slice(0, 71)}…` : reason}`);
     const cls = s.state === 'offline' ? 'err' : (s.state === 'attention' || s.degraded ? 'warn' : 'ok');
-    ui.foot_lbl.style_class = `shoal-oc-${cls}`;
+    ui.foot_lbl.style_class = `tray-oc-${cls}`;
     ui.foot_lbl.set_text(`${dot} ${s.state === 'idle' ? 'Ready' : s.title.replace('OpenClaw · ', '')}`);
 }

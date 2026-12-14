@@ -9,7 +9,7 @@ import {
     build_icon_inline_style, compute_effective_icon_size, compute_icon_opacity, compute_icon_visibility,
 } from '../../../core/ui/icon_style.js';
 import { apply_icon_effects, set_drawer_actor_visible } from '../../tray/icon_resolver.js';
-import { append_shoal_menu_items, disconnect_signal } from '../../tray/menu_builder.js';
+import { append_tray_menu_items, disconnect_signal } from '../../tray/menu_builder.js';
 import { place_panel_container } from '../tray_drawer.js';
 import { ServiceButton, add_menu_item, http_unix_async, systemd_unit_action_async } from './service_base.js';
 
@@ -22,8 +22,8 @@ export class PodmanIndicator {
         this._sock_path = null;
         this._destroyed = false;
         this._btn = new ServiceButton(settings, extension, {
-            drawer_key: 'podman', area_id: 'shoal-podman', title: 'Podman',
-            icon_file: 'shoal-podman-symbolic.svg', fallback_icon: 'package-x-generic-symbolic',
+            drawer_key: 'podman', area_id: 'tray-podman', title: 'Podman',
+            icon_file: 'tray-podman-symbolic.svg', fallback_icon: 'package-x-generic-symbolic',
             default_summary: { ...parse_podman_containers([], false), needs_attention: false },
             is_enabled: (s) => s.show_podman_indicator(),
             on_init: () => this._poll(this._btn.cancel),
@@ -105,7 +105,7 @@ export class PodmanIndicator {
                     }
                 }));
         }
-        append_shoal_menu_items(menu, this._extension, this._settings, 'podman', true);
+        append_tray_menu_items(menu, this._extension, this._settings, 'podman', true);
     }
     destroy() {
         if (this._destroyed) return;
@@ -115,28 +115,28 @@ export class PodmanIndicator {
     }
 }
 
-export class KelpTrayAdapter {
+export class TileTrayAdapter {
     constructor(settings, _extension, extras = {}) {
         this._settings = settings;
         this._drawer = extras.drawer ?? null;
         this._on_state_changed = extras.on_state_changed ?? null;
         this._on_attached = extras.on_attached ?? null;
-        this._kelp_btn = this._drawer_sep = this._drawer_item = null;
+        this._tile_btn = this._drawer_sep = this._drawer_item = null;
         this._fx_state = { desat: null, bc: null };
-        this._kelp_destroy_id = this._box_add_id = this._attach_idle_id = 0;
+        this._tile_destroy_id = this._box_add_id = this._attach_idle_id = 0;
         this._destroyed = false;
     }
 
-    get active() { return Boolean(this._kelp_btn && !this._destroyed); }
-    get container() { return this._kelp_btn?.container ?? null; }
-    get button_actor() { return this._kelp_btn; }
-    get_drawer_key() { return 'kelp'; }
+    get active() { return Boolean(this._tile_btn && !this._destroyed); }
+    get container() { return this._tile_btn?.container ?? null; }
+    get button_actor() { return this._tile_btn; }
+    get_drawer_key() { return 'tile'; }
     sync_icon_size() { this.apply_visual_style(); }
     get_drawer_item() {
-        return { status: 'Active', drawer_key: 'kelp', id: 'kelp', title: 'Kelp Auto-Tiler', bus_name: '' };
+        return { status: 'Active', drawer_key: 'tile', id: 'tile', title: 'Tile Auto-Tiler', bus_name: '' };
     }
     _drawer_label() {
-        return this._settings?.is_app_hidden('kelp') ? 'Show on Top Bar' : 'Hide in Tray Drawer';
+        return this._settings?.is_app_hidden('tile') ? 'Show on Top Bar' : 'Hide in Tray Drawer';
     }
     _cancel_attach_idle() {
         if (this._attach_idle_id === 0) return;
@@ -144,13 +144,13 @@ export class KelpTrayAdapter {
         this._attach_idle_id = 0;
     }
     should_be_visible() {
-        if (!this._kelp_btn || this._destroyed || !this._settings) return false;
-        return compute_icon_visibility('Active', 'kelp',
+        if (!this._tile_btn || this._destroyed || !this._settings) return false;
+        return compute_icon_visibility('Active', 'tile',
             this._settings.hidden_apps(), Boolean(this._drawer?.expanded));
     }
     sync_enabled() {
         if (this._destroyed || !this._settings) return;
-        if (!this._settings.show_kelp_in_tray()) {
+        if (!this._settings.show_tile_in_tray()) {
             this._cancel_attach_idle();
             disconnect_signal(Main.panel._rightBox, this._box_add_id);
             this._box_add_id = 0;
@@ -160,33 +160,33 @@ export class KelpTrayAdapter {
         const rbox = Main.panel._rightBox;
         if (rbox && !this._box_add_id) {
             this._box_add_id = rbox.connect('child-added', () => {
-                if (this._destroyed || this._kelp_btn || this._attach_idle_id) return;
+                if (this._destroyed || this._tile_btn || this._attach_idle_id) return;
                 this._attach_idle_id = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
                     this._attach_idle_id = 0;
-                    if (!this._destroyed && this._settings?.show_kelp_in_tray() && this._try_attach()) {
+                    if (!this._destroyed && this._settings?.show_tile_in_tray() && this._try_attach()) {
                         this._on_attached?.();
                     }
                     return GLib.SOURCE_REMOVE;
                 });
-                GLib.Source.set_name_by_id(this._attach_idle_id, '[shoal] kelp-attach');
+                GLib.Source.set_name_by_id(this._attach_idle_id, '[tray] tile-attach');
             });
         }
         this._try_attach();
     }
     _try_attach() {
-        const btn = Main.panel.statusArea?.kelp;
-        if (!btn || btn === this._kelp_btn || this._destroyed) return false;
-        this._kelp_btn = btn;
-        btn.get_drawer_key = () => 'kelp';
+        const btn = Main.panel.statusArea?.tile;
+        if (!btn || btn === this._tile_btn || this._destroyed) return false;
+        this._tile_btn = btn;
+        btn.get_drawer_key = () => 'tile';
         btn.should_be_visible = () => this.should_be_visible();
         this._drawer_sep = new PopupMenu.PopupSeparatorMenuItem();
         this._drawer_item = new PopupMenu.PopupMenuItem(this._drawer_label());
         this._drawer_item.connect('activate', () => {
-            this._settings?.set_app_hidden('kelp', !this._settings.is_app_hidden('kelp'));
+            this._settings?.set_app_hidden('tile', !this._settings.is_app_hidden('tile'));
         });
         btn.menu?.addMenuItem(this._drawer_sep);
         btn.menu?.addMenuItem(this._drawer_item);
-        this._kelp_destroy_id = btn.connect('destroy', () => this._detach(true));
+        this._tile_destroy_id = btn.connect('destroy', () => this._detach(true));
         this.apply_visual_style();
         this.sync_visibility();
         return true;
@@ -196,10 +196,10 @@ export class KelpTrayAdapter {
         this._drawer_sep?.destroy();
         delete btn.get_drawer_key;
         delete btn.should_be_visible;
-        btn.remove_style_class_name('shoal-indicator-compact');
+        btn.remove_style_class_name('tray-indicator-compact');
         if (btn.icon) {
-            if (this._fx_state.desat) btn.icon.remove_effect_by_name('shoal-desaturate');
-            if (this._fx_state.bc) btn.icon.remove_effect_by_name('shoal-bc');
+            if (this._fx_state.desat) btn.icon.remove_effect_by_name('tray-desaturate');
+            if (this._fx_state.bc) btn.icon.remove_effect_by_name('tray-bc');
             btn.icon.icon_size = -1;
             btn.icon.style = '';
             btn.icon.opacity = 255;
@@ -209,11 +209,11 @@ export class KelpTrayAdapter {
     }
     _detach(btn_destroyed) {
         this._cancel_attach_idle();
-        const btn = this._kelp_btn;
+        const btn = this._tile_btn;
         if (!btn) return;
-        disconnect_signal(btn, this._kelp_destroy_id);
-        this._kelp_destroy_id = 0;
-        this._kelp_btn = null;
+        disconnect_signal(btn, this._tile_destroy_id);
+        this._tile_destroy_id = 0;
+        this._tile_btn = null;
         if (btn_destroyed) btn._destroyed = true;
         else this._restore_button(btn);
         this._drawer_sep = this._drawer_item = null;
@@ -224,15 +224,15 @@ export class KelpTrayAdapter {
         if (!this.active) return;
         if (this._drawer_item?.label) this._drawer_item.label.text = this._drawer_label();
         const next = this.should_be_visible();
-        const prev = Boolean(this._kelp_btn.visible);
-        set_drawer_actor_visible(this._kelp_btn, next);
+        const prev = Boolean(this._tile_btn.visible);
+        set_drawer_actor_visible(this._tile_btn, next);
         if (prev !== next) this._on_state_changed?.();
     }
     apply_visual_style() {
         if (!this.active || !this._settings) return;
-        const btn = this._kelp_btn;
-        if (this._settings.compact_mode()) btn.add_style_class_name('shoal-indicator-compact');
-        else btn.remove_style_class_name('shoal-indicator-compact');
+        const btn = this._tile_btn;
+        if (this._settings.compact_mode()) btn.add_style_class_name('tray-indicator-compact');
+        else btn.remove_style_class_name('tray-indicator-compact');
         if (!btn.icon) return;
         const raw_sz = this._settings.icon_size();
         btn.icon.icon_size = raw_sz > 0 ? compute_effective_icon_size(raw_sz) : -1;

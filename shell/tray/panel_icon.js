@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Top-bar StatusNotifier indicator button (ShoalPanelIcon) with effects and actions.
+// Top-bar StatusNotifier indicator button (TrayPanelIcon) with effects and actions.
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
@@ -15,7 +15,7 @@ import {
     apply_indicator_visuals, resolve_proxy_icon, set_drawer_actor_visible,
 } from './icon_resolver.js';
 import {
-    append_shoal_menu_items, close_all_submenus, close_submenu_descendants,
+    append_tray_menu_items, close_all_submenus, close_submenu_descendants,
     disconnect_signal, track_open_submenu,
 } from './menu_builder.js';
 
@@ -24,10 +24,10 @@ const SCROLL_DELTAS = new Map([
     [Clutter.ScrollDirection.LEFT, [-120, 'horizontal']], [Clutter.ScrollDirection.RIGHT, [120, 'horizontal']],
 ]);
 
-export const ShoalPanelIcon = GObject.registerClass(
-class ShoalPanelIcon extends PanelMenu.Button {
+export const TrayPanelIcon = GObject.registerClass(
+class TrayPanelIcon extends PanelMenu.Button {
     _init(proxy, settings, extension, extras = {}) {
-        super._init(0.5, proxy.title || proxy.id || 'Shoal Indicator', false);
+        super._init(0.5, proxy.title || proxy.id || 'Tray Indicator', false);
         this._clickGesture.set_enabled(false);
         this.proxy = proxy;
         this.settings = settings;
@@ -42,21 +42,21 @@ class ShoalPanelIcon extends PanelMenu.Button {
         this._tracked_submenus = new WeakSet();
         this._install_submenu_tracker(this.menu);
 
-        this.add_style_class_name('shoal-indicator');
-        this._box = new St.BoxLayout({ style_class: 'panel-status-menu-box shoal-indicator-box' });
+        this.add_style_class_name('tray-indicator');
+        this._box = new St.BoxLayout({ style_class: 'panel-status-menu-box tray-indicator-box' });
         const stack = new St.Widget({ layout_manager: new Clutter.BinLayout() });
         this._icon = new St.Icon({
-            style_class: 'system-status-icon shoal-indicator-icon', fallback_icon_name: 'application-x-executable-symbolic',
+            style_class: 'system-status-icon tray-indicator-icon', fallback_icon_name: 'application-x-executable-symbolic',
             x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
         });
         this._attn_dot = new St.Widget({
-            style_class: 'shoal-attention-dot', visible: false, x_expand: true, y_expand: true,
+            style_class: 'tray-attention-dot', visible: false, x_expand: true, y_expand: true,
             x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START,
         });
         stack.add_child(this._icon);
         stack.add_child(this._attn_dot);
         this._label = new St.Label({
-            style_class: 'shoal-indicator-label', y_align: Clutter.ActorAlign.CENTER, visible: false,
+            style_class: 'tray-indicator-label', y_align: Clutter.ActorAlign.CENTER, visible: false,
         });
         this._box.add_child(stack);
         this._box.add_child(this._label);
@@ -120,9 +120,9 @@ class ShoalPanelIcon extends PanelMenu.Button {
         const status = this.proxy.status || 'Active';
         this.sync_visibility();
         const is_attn = status === 'NeedsAttention';
-        if (is_attn) this.add_style_class_name('shoal-indicator-attention');
-        else this.remove_style_class_name('shoal-indicator-attention');
-        this.accessible_name = this.proxy.tooltip_title || this.proxy.title || this.proxy.id || 'Shoal Indicator';
+        if (is_attn) this.add_style_class_name('tray-indicator-attention');
+        else this.remove_style_class_name('tray-indicator-attention');
+        this.accessible_name = this.proxy.tooltip_title || this.proxy.title || this.proxy.id || 'Tray Indicator';
         const lbl = this.proxy.label || '';
         this._label.text = lbl;
         this._label.visible = lbl.length > 0;
@@ -179,7 +179,7 @@ class ShoalPanelIcon extends PanelMenu.Button {
         this.dbus_menu = null;
         if (!had_dbus && !sig_changed) return;
         this.menu.removeAll();
-        append_shoal_menu_items(this.menu, this.extension, this.settings, key, false);
+        append_tray_menu_items(this.menu, this.extension, this.settings, key, false);
     }
 
     _on_scroll(event) {

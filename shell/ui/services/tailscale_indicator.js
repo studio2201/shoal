@@ -8,7 +8,7 @@ import St from 'gi://St';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { format_tailscale_tooltip, parse_tailscale_status } from '../../../core/tray/service_parsers.js';
 import * as stc from '../../../core/tray/syncthing_client.js';
-import { append_shoal_menu_items, disconnect_signal, launch_uri_async } from '../../tray/menu_builder.js';
+import { append_tray_menu_items, disconnect_signal, launch_uri_async } from '../../tray/menu_builder.js';
 import { ServiceButton, add_menu_item, http_unix_async, systemd_unit_action_async } from './service_base.js';
 import { create_openclaw_popover, sync_openclaw_popover } from './syncthing_indicator.js';
 import { WrappedIndicator } from './systemd_caffeine.js';
@@ -16,10 +16,10 @@ import { WrappedIndicator } from './systemd_caffeine.js';
 const TS_SOCKET = '/run/tailscale/tailscaled.sock';
 const TS_HOST = 'local-tailscaled.sock';
 const OPENCLAW_HEALTH = 'http://127.0.0.1:18789/health';
-const BRIDGE_HOST = 'openclaw-shoal-bridge';
+const BRIDGE_HOST = 'openclaw-tray-bridge';
 const DECODER = new TextDecoder('utf-8');
 const oc_path = (...parts) => GLib.build_filenamev([GLib.get_home_dir(), '.openclaw', ...parts]);
-const BRIDGE_SOCK = oc_path('state', 'shoal-bridge.sock');
+const BRIDGE_SOCK = oc_path('state', 'tray-bridge.sock');
 const state_dot = (s) => (s.state === 'offline' ? '✕' : (s.state === 'attention' || s.degraded ? '▲' : '●'));
 function copy_clipboard(text) {
     if (text) St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, String(text));
@@ -37,8 +37,8 @@ export class TailscaleIndicator extends WrappedIndicator {
         super(settings, extension);
         this._status = parse_tailscale_status(null);
         this._btn = new ServiceButton(settings, extension, {
-            drawer_key: 'tailscale', area_id: 'shoal-tailscale', title: 'Tailscale',
-            icon_file: 'shoal-tailscale-symbolic.svg', fallback_icon: 'network-vpn-symbolic',
+            drawer_key: 'tailscale', area_id: 'tray-tailscale', title: 'Tailscale',
+            icon_file: 'tray-tailscale-symbolic.svg', fallback_icon: 'network-vpn-symbolic',
             default_summary: { ...format_tailscale_tooltip(null), needs_attention: false },
             is_enabled: (s) => s.show_tailscale_indicator(),
             on_init: () => this._poll(this._btn.cancel),
@@ -87,7 +87,7 @@ export class TailscaleIndicator extends WrappedIndicator {
             menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
             add_menu_item(menu, st.connected ? 'Disconnect' : 'Connect', () => this._toggle_running(!st.connected));
         }
-        append_shoal_menu_items(menu, this._extension, this._settings, 'tailscale', true);
+        append_tray_menu_items(menu, this._extension, this._settings, 'tailscale', true);
     }
 }
 export class OpenClawIndicator extends WrappedIndicator {
@@ -96,8 +96,8 @@ export class OpenClawIndicator extends WrappedIndicator {
         this._session = this._ws_mon = this._ui = null;
         this._ws_mon_id = 0;
         this._btn = new ServiceButton(settings, extension, {
-            drawer_key: 'openclaw', area_id: 'shoal-openclaw', title: 'OpenClaw',
-            icon_file: 'shoal-openclaw-symbolic.svg', fallback_icon: 'utilities-system-monitor-symbolic',
+            drawer_key: 'openclaw', area_id: 'tray-openclaw', title: 'OpenClaw',
+            icon_file: 'tray-openclaw-symbolic.svg', fallback_icon: 'utilities-system-monitor-symbolic',
             default_summary: stc.summarize_openclaw_state(false, null, null),
             is_enabled: (s) => s.show_openclaw_indicator(),
             on_init: () => this._start(), on_teardown: () => this._stop(),
@@ -149,7 +149,7 @@ export class OpenClawIndicator extends WrappedIndicator {
         const text = (this._ui?.entry?.get_text() || '').trim();
         if (!text || this._destroyed || this._submitting) return;
         this._submitting = true;
-        this._ui.foot_lbl.style_class = 'shoal-oc-ok';
+        this._ui.foot_lbl.style_class = 'tray-oc-ok';
         this._ui.foot_lbl.set_text('● Sending…');
         const resp = await http_unix_async(BRIDGE_SOCK, 'POST', '/message', BRIDGE_HOST, { text }, this._btn.cancel);
         this._submitting = false;
@@ -159,7 +159,7 @@ export class OpenClawIndicator extends WrappedIndicator {
             this._ui.pop.close();
             this._btn.schedule_poll(300, (c) => this._poll(c));
         } else {
-            this._ui.foot_lbl.style_class = 'shoal-oc-err';
+            this._ui.foot_lbl.style_class = 'tray-oc-err';
             this._ui.foot_lbl.set_text('✕ Bridge unavailable');
         }
     }
@@ -242,7 +242,7 @@ export class OpenClawIndicator extends WrappedIndicator {
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         if (s.state !== 'offline') add_menu_item(menu, 'Stop OpenClaw', () => this._service_action('StopUnit'));
         else add_menu_item(menu, 'Start OpenClaw', () => this._service_action('StartUnit'));
-        append_shoal_menu_items(menu, this._extension, this._settings, 'openclaw', true);
+        append_tray_menu_items(menu, this._extension, this._settings, 'openclaw', true);
     }
     _open_dashboard() {
         this._ui?.pop?.close();

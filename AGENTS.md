@@ -1,8 +1,8 @@
-# AGENTS.md — Shoal Architectural Invariants & Engineering Standards
+# AGENTS.md — Tray Architectural Invariants & Engineering Standards
 
 ## 1. Global Engineering Philosophy
 
-Shoal (`shoal@studio2201.github.io`) is built on four uncompromising engineering pillars:
+Tray (`tray@studio2201.github.io`) is built on four uncompromising engineering pillars:
 
 1. **Linus Torvalds' "Good Taste"**: Eliminate special-case branching through clean data representation (immutable frozen enums, unified StatusNotifierItem / Ayatana service address parsing, and pure icon-style evaluators).
 2. **UNIX Philosophy**: Each module ("page") does one thing well, composes cleanly via explicit ES2022 imports, and avoids hidden global state.
@@ -43,17 +43,17 @@ Shoal (`shoal@studio2201.github.io`) is built on four uncompromising engineering
 
 ### GNOME Shell Extension (`core/` + `shell/` — 19 JS pages across 2 domain trees)
 - **Root Entrypoints**:
-  - [`shell/extension.js`](shell/extension.js): `ShoalExtension extends Extension` EGO lifecycle entrypoint.
-  - [`shell/prefs.js`](shell/prefs.js): `ShoalPreferences extends ExtensionPreferences` 3-tab GTK4 / Libadwaita preferences UI.
+  - [`shell/extension.js`](shell/extension.js): `TrayExtension extends Extension` EGO lifecycle entrypoint.
+  - [`shell/prefs.js`](shell/prefs.js): `TrayPreferences extends ExtensionPreferences` 3-tab GTK4 / Libadwaita preferences UI.
 - **StatusNotifier & Legacy Tray Engine (`core/tray/` + `shell/tray/` — 10 pages)**:
   - [`watcher.js`](shell/tray/watcher.js): GNOME Shell coordinator managing indicator lifecycles, theme CSS loading, settings bindings, and `LegacyTray`.
   - [`watcher_bus.js`](shell/tray/watcher_bus.js): `org.kde.StatusNotifierWatcher` / `org.freedesktop.StatusNotifierWatcher` D-Bus export, name ownership, and async `ListNames` scanner.
   - [`item_proxy.js`](shell/tray/item_proxy.js): Async `StatusNotifierItem` (`org.kde` / `org.ayatana` / `org.freedesktop`) D-Bus property fetcher, signal subscriber, and click/scroll dispatcher.
   - [`sni_properties.js`](core/tray/sni_properties.js): Pure `StatusNotifierItem` interface lists, signal names, initial state factory, and property dictionary unpacker.
-  - [`panel_icon.js`](shell/tray/panel_icon.js): `ShoalPanelIcon extends PanelMenu.Button` rendering resolved icons with Clutter shader effects and pointer/scroll actions.
+  - [`panel_icon.js`](shell/tray/panel_icon.js): `TrayPanelIcon extends PanelMenu.Button` rendering resolved icons with Clutter shader effects and pointer/scroll actions.
   - [`icon_resolver.js`](shell/tray/icon_resolver.js): `IconThemePath` file lookup cache, FNV-1a pixmap hashing, and `St.ImageContent` ARGB32 icon resolver.
   - [`dbus_menu.js`](shell/tray/dbus_menu.js): Async `com.canonical.dbusmenu` client (`GetLayout`, `AboutToShow`, `Event`) and reload deferral coordinator.
-  - [`menu_builder.js`](shell/tray/menu_builder.js): Bounded GNOME Shell `PopupMenu` tree builder (`MAX_MENU_ITEMS = 96`, `MAX_MENU_DEPTH = 3`) and shared Shoal Preferences menu item helper.
+  - [`menu_builder.js`](shell/tray/menu_builder.js): Bounded GNOME Shell `PopupMenu` tree builder (`MAX_MENU_ITEMS = 96`, `MAX_MENU_DEPTH = 3`) and shared Tray Preferences menu item helper.
   - [`dbus_specs.js`](core/tray/dbus_specs.js): In-memory D-Bus XML introspection specs, SNI service address parser, and ARGB32-to-RGBA byte converter.
   - [`legacy_tray.js`](shell/tray/legacy_tray.js): `Shell.TrayManager` X11/XWayland legacy system tray wrapper.
 - **UI, Styling & Settings (`core/ui/` + `shell/ui/` — 7 JS pages + stylesheet)**:

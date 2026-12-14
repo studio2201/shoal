@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Libadwaita Preferences About & Support page and color preset definitions for Shoal.
+// Libadwaita Preferences About & Support page and color preset definitions for Tray.
 
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk';
 
 export const BORDER_PRESETS = Object.freeze([
     Object.freeze(['Gruvbox Amber', 'rgb(251,184,108)']),
-    Object.freeze(['Kelp Emerald', 'rgb(46,194,126)']),
+    Object.freeze(['Tile Emerald', 'rgb(46,194,126)']),
     Object.freeze(['Ocean Cyan', 'rgb(106,215,225)']),
-    Object.freeze(['Coral Red', 'rgb(255,0,0)']),
+    Object.freeze(['Grid Red', 'rgb(255,0,0)']),
 ]);
 
 function add_link_row(group, title, subtitle, button_label, url, fallback_url = null) {
@@ -21,7 +21,7 @@ function add_link_row(group, title, subtitle, button_label, url, fallback_url = 
             try {
                 launcher.launch_finish(res);
             } catch (err) {
-                console.warn('[shoal] URI launch failed:', err);
+                console.warn('[tray] URI launch failed:', err);
                 if (fallback_url) new Gtk.UriLauncher({ uri: fallback_url }).launch(win, null, null);
             }
         });
@@ -33,12 +33,12 @@ function add_link_row(group, title, subtitle, button_label, url, fallback_url = 
 
 function add_header_group(page, version_name) {
     const header_group = new Adw.PreferencesGroup({
-        title: 'Shoal — Wayland-Native AppIndicator &amp; System Tray for GNOME 51',
+        title: 'Tray — Wayland-Native AppIndicator &amp; System Tray for GNOME 51',
         description: 'Zero-subprocess KStatusNotifierItem, Ayatana AppIndicator, DBusMenu, and XWayland legacy ' +
-            'system tray integration designed to pair with Kelp and Reef.',
+            'system tray integration designed to pair with Tile and Dock.',
     });
     const ver_row = new Adw.ActionRow({
-        title: 'Shoal Release Version',
+        title: 'Tray Release Version',
         subtitle: 'Zero-subprocess, zero-telemetry StatusNotifierWatcher extension for GNOME Shell',
     });
     const clean_ver = String(version_name || '1.12.4').replace(/^v/, '');
@@ -60,15 +60,15 @@ function add_header_group(page, version_name) {
 function add_support_group(page) {
     const support_group = new Adw.PreferencesGroup({
         title: 'Support &amp; Community',
-        description: 'If Shoal improves your daily workflow alongside Kelp and Reef, starring the repository or ' +
+        description: 'If Tray improves your daily workflow alongside Tile and Dock, starring the repository or ' +
             'sponsoring development helps keep GNOME 51 support fast and rock-solid.',
     });
     add_link_row(
         support_group,
-        'Star Shoal on GitHub',
-        'Star studio2201/shoal to help other GNOME &amp; Linux users discover Shoal',
+        'Star Tray on GitHub',
+        'Star studio2201/tray to help other GNOME &amp; Linux users discover Tray',
         'Star on GitHub',
-        'https://github.com/studio2201/shoal',
+        'https://github.com/studio2201/tray',
     );
     add_link_row(
         support_group,
@@ -76,21 +76,21 @@ function add_support_group(page) {
         "Skip the coffee — 100% of sponsorships go toward my daughter's college &amp; future fund",
         'Tuition, Not Coffee',
         'https://ubermetroid.github.io/tuition-not-coffee',
-        'https://github.com/studio2201/shoal',
+        'https://github.com/studio2201/tray',
     );
     add_link_row(
         support_group,
         'Project Website &amp; Documentation',
-        'Explore the Shoal feature guide, Kelp + Reef integration overview, and configuration reference',
+        'Explore the Tray feature guide, Tile + Dock integration overview, and configuration reference',
         'Open Website',
-        'https://studio2201.github.io/shoal/',
+        'https://studio2201.github.io/tray/',
     );
     add_link_row(
         support_group,
         'Report an Issue or Request a Feature',
         'Found a bug or have a feature request? Open an issue on GitHub',
         'Report Issue',
-        'https://github.com/studio2201/shoal/issues',
+        'https://github.com/studio2201/tray/issues',
     );
     page.add(support_group);
 }

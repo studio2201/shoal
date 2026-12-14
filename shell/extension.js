@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// GNOME Shell extension entrypoint (ShoalExtension extends Extension) managing enable/disable.
+// GNOME Shell extension entrypoint (TrayExtension extends Extension) managing enable/disable.
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import { TrayWatcher } from './tray/watcher.js';
 
-export default class ShoalExtension extends Extension {
+export default class TrayExtension extends Extension {
     constructor(metadata) {
         super(metadata);
         this.watcher = null;

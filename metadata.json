@@ -1,10 +1,10 @@
 {
-    "name": "Studio 2201: Shoal (System Tray)",
+    "name": "Studio 2201: Tray (System Tray)",
     "description": "Zero-subprocess, Wayland-native AppIndicator, KStatusNotifierItem, DBusMenu, and legacy system tray support for GNOME Shell.\n\nDerived from Ubuntu AppIndicator Support (GPL-2.0-or-later / GPL-3.0-or-later).",
-    "uuid": "shoal@studio2201.github.io",
-    "url": "https://github.com/studio2201/shoal",
-    "settings-schema": "org.gnome.shell.extensions.shoal",
-    "gettext-domain": "shoal@studio2201.github.io",
+    "uuid": "tray@studio2201.github.io",
+    "url": "https://github.com/studio2201/tray",
+    "settings-schema": "org.gnome.shell.extensions.tray",
+    "gettext-domain": "tray@studio2201.github.io",
     "version-name": "1.12.4",
     "shell-version": [
         "51"

@@ -120,7 +120,7 @@ export class ServiceButton {
         if (this._button || this._destroyed) return;
         const btn = new PanelMenu.Button(0.5, this._opts.title, false);
         btn._clickGesture?.set_enabled(false);
-        btn.add_style_class_name('shoal-indicator');
+        btn.add_style_class_name('tray-indicator');
         const icon_file = Gio.File.new_for_path(`${this._extension.path}/icons/${this._opts.icon_file}`);
         const ui = create_indicator_stack(this._opts.fallback_icon, new Gio.FileIcon({ file: icon_file }));
         this._icon = ui.icon;
@@ -130,7 +130,7 @@ export class ServiceButton {
             const box = resolve_panel_box_name(this._settings.tray_pos());
             Main.panel.addToStatusArea(this._opts.area_id, btn, this._settings.tray_order(), box);
         } catch (err) {
-            console.warn(`[shoal] ${this._opts.title} addToStatusArea failed:`, err);
+            console.warn(`[tray] ${this._opts.title} addToStatusArea failed:`, err);
             btn.destroy();
             this._icon = this._attn_dot = null;
             return;
@@ -232,7 +232,7 @@ export class ServiceButton {
             if (!this._destroyed && this._button && this._cancel && !this._cancel.is_cancelled()) fn(this._cancel);
             return GLib.SOURCE_REMOVE;
         });
-        GLib.Source.set_name_by_id(this._poll_id, `[shoal] ${this._opts.poll_name || this._opts.drawer_key}`);
+        GLib.Source.set_name_by_id(this._poll_id, `[tray] ${this._opts.poll_name || this._opts.drawer_key}`);
     }
     set_summary(summary) {
         if (this._destroyed || !this._button) return;

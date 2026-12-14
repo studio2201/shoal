@@ -139,8 +139,8 @@ export function drawer_expands_right(tray_pos) {
     return resolve_panel_box_name(tray_pos) !== 'right';
 }
 
-export function compute_center_spacer_width(shoal_width, panel_width, clock_width, left_width) {
-    const sw = Math.round(Number(shoal_width) || 0);
+export function compute_center_spacer_width(tray_width, panel_width, clock_width, left_width) {
+    const sw = Math.round(Number(tray_width) || 0);
     const pw = Number(panel_width) || 0;
     const cw = Number(clock_width) || 0;
     const lw = Number(left_width) || 0;

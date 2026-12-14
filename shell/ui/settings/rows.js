@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Libadwaita row builders shared by the Shoal preferences pages.
+// Libadwaita row builders shared by the Tray preferences pages.
 
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk';

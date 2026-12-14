@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Typed wrapper (ExtensionSettings) around Shoal GSettings schema keys and defaults.
+// Typed wrapper (ExtensionSettings) around Tray GSettings schema keys and defaults.
 
 import { normalize_unit_name } from '../../tray/service_parsers.js';
 import { format_rgba, parse_rgba } from '../../../shell/ui/settings/color.js';
@@ -25,7 +25,7 @@ const BOOL_KEYS = Object.freeze([
     'show-systemd-indicator',
     'show-caffeine-indicator',
     'show-openclaw-indicator',
-    'show-kelp-in-tray',
+    'show-tile-in-tray',
 ]);
 
 const UINT_BOUNDS = Object.freeze({
@@ -217,7 +217,7 @@ export class ExtensionSettings {
             this.set_show_systemd_indicator(false);
             this.set_show_caffeine_indicator(false);
             this.set_show_openclaw_indicator(false);
-            this.set_show_kelp_in_tray(false);
+            this.set_show_tile_in_tray(false);
             this.set_watched_systemd_units(DEFAULT_WATCHED_UNITS);
             this.set_hidden_apps([]);
             this.set_attention_color_rgba(DEFAULT_ATTENTION_COLOR);

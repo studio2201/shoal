@@ -8,7 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { drawer_expands_right, resolve_panel_box_name } from '../../core/ui/icon_style.js';
 import { ExtensionSettings } from '../../core/ui/settings/gsettings.js';
 import { CaffeineIndicator, SystemdMonitorIndicator } from '../ui/services/systemd_caffeine.js';
-import { KelpTrayAdapter, PodmanIndicator } from '../ui/services/podman_indicator.js';
+import { TileTrayAdapter, PodmanIndicator } from '../ui/services/podman_indicator.js';
 import { SyncthingIndicator } from '../ui/services/syncthing_indicator.js';
 import { SysupdateIndicator } from '../ui/services/sysupdate_indicator.js';
 import { OpenClawIndicator, TailscaleIndicator } from '../ui/services/tailscale_indicator.js';
@@ -18,14 +18,14 @@ import { clear_icon_path_cache } from './icon_resolver.js';
 import { ItemProxy } from './item_proxy.js';
 import { LegacyTray } from './legacy_tray.js';
 import { disconnect_signal } from './menu_builder.js';
-import { ShoalPanelIcon } from './panel_icon.js';
+import { TrayPanelIcon } from './panel_icon.js';
 import { WatcherBus } from './watcher_bus.js';
 
 const SERVICE_SPECS = [
     ['show-syncthing-indicator', SyncthingIndicator], ['show-sysupdate-indicator', SysupdateIndicator],
     ['show-tailscale-indicator', TailscaleIndicator], ['show-podman-indicator', PodmanIndicator],
     ['show-systemd-indicator', SystemdMonitorIndicator], ['show-caffeine-indicator', CaffeineIndicator],
-    ['show-openclaw-indicator', OpenClawIndicator], ['show-kelp-in-tray', KelpTrayAdapter],
+    ['show-openclaw-indicator', OpenClawIndicator], ['show-tile-in-tray', TileTrayAdapter],
 ];
 
 export class TrayWatcher {
@@ -88,7 +88,7 @@ export class TrayWatcher {
                 this._current_theme = theme;
             }
         } catch (err) {
-            console.error('[shoal] Stylesheet sync failed:', err);
+            console.error('[tray] Stylesheet sync failed:', err);
         } finally {
             this._loading_theme = was_loading;
         }
@@ -148,13 +148,13 @@ export class TrayWatcher {
             this._owner_keys.delete(owner_key);
         }
         const proxy = new ItemProxy(bus_name, obj_path, () => this._on_item_updated(key), () => this._unregister_item(key));
-        const icon = new ShoalPanelIcon(proxy, this.settings, this.extension, { tooltip: this.tooltip, drawer: this.drawer });
-        const role = `shoal-sni-${key}`;
+        const icon = new TrayPanelIcon(proxy, this.settings, this.extension, { tooltip: this.tooltip, drawer: this.drawer });
+        const role = `tray-sni-${key}`;
         const pos = resolve_panel_box_name(this.settings.tray_pos());
         try {
             Main.panel.addToStatusArea(role, icon, this.settings.tray_order() + this._items.size + 1, pos);
         } catch (err) {
-            console.warn('[shoal] Panel addToStatusArea failed:', role, err);
+            console.warn('[tray] Panel addToStatusArea failed:', role, err);
             icon.destroy();
             proxy.destroy();
             return;

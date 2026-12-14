@@ -114,7 +114,7 @@ export class ItemProxy {
             this.refresh_properties();
             return GLib.SOURCE_REMOVE;
         });
-        GLib.Source.set_name_by_id(this._refresh_timer, '[shoal] sni-refresh');
+        GLib.Source.set_name_by_id(this._refresh_timer, '[tray] sni-refresh');
     }
 
     refresh_properties(iface_idx = this._iface_idx) {
@@ -149,7 +149,7 @@ export class ItemProxy {
                     if (!this._has_loaded && iface_idx + 1 < SNI_IFACES.length) {
                         this.refresh_properties(iface_idx + 1);
                     } else if (!this._has_loaded && typeof this.on_invalid === 'function') {
-                        console.debug('[shoal] SNI GetAll failed:', this.key, err);
+                        console.debug('[tray] SNI GetAll failed:', this.key, err);
                         this.on_invalid();
                     }
                 }
@@ -175,7 +175,7 @@ export class ItemProxy {
                     }
                 } catch (err) {
                     if (err?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
-                    console.debug('[shoal] XAyatanaLabel unavailable:', err?.message ?? err);
+                    console.debug('[tray] XAyatanaLabel unavailable:', err?.message ?? err);
                     this._ayatana_label_supported = false;
                 }
             },
@@ -202,7 +202,7 @@ export class ItemProxy {
                     conn.call_finish(res);
                 } catch (err) {
                     if (err?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
-                    console.debug('[shoal] SNI action failed:', method, err);
+                    console.debug('[tray] SNI action failed:', method, err);
                     if (typeof on_error === 'function') on_error();
                 }
             },

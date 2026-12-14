@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Bounded GNOME Shell PopupMenu tree builder and shared Shoal menu item helpers.
+// Bounded GNOME Shell PopupMenu tree builder and shared Tray menu item helpers.
 
 import Gio from 'gi://Gio';
 import St from 'gi://St';
@@ -14,7 +14,7 @@ export function disconnect_signal(obj, sig_id) {
     try {
         obj.disconnect(sig_id);
     } catch (err) {
-        console.debug('[shoal] Signal disconnect failed:', err);
+        console.debug('[tray] Signal disconnect failed:', err);
     }
 }
 
@@ -26,12 +26,12 @@ export function append_prefs_menu_item(popup_menu, extension, add_separator = fa
     if (add_separator) {
         popup_menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
     }
-    const prefs_item = new PopupMenu.PopupMenuItem('Shoal Settings & About…');
+    const prefs_item = new PopupMenu.PopupMenuItem('Tray Settings & About…');
     prefs_item.connect('activate', () => {
         try {
             extension?.openPreferences();
         } catch (err) {
-            console.warn('[shoal] Failed to open preferences:', err);
+            console.warn('[tray] Failed to open preferences:', err);
         }
     });
     popup_menu.addMenuItem(prefs_item);
@@ -52,7 +52,7 @@ export function append_drawer_menu_item(popup_menu, settings, drawer_key, add_se
     return true;
 }
 
-export function append_shoal_menu_items(popup_menu, extension, settings, drawer_key, has_items = false) {
+export function append_tray_menu_items(popup_menu, extension, settings, drawer_key, has_items = false) {
     let sep = Boolean(has_items);
     if (drawer_key && append_drawer_menu_item(popup_menu, settings, drawer_key, sep)) {
         sep = false;
@@ -91,7 +91,7 @@ export function populate_syncthing_menu(menu, summary, config, handlers) {
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         add(menu, 'Start Syncthing', () => handlers.on_systemd?.('StartUnit'));
     }
-    append_shoal_menu_items(menu, handlers.extension, handlers.settings, handlers.drawer_key, true);
+    append_tray_menu_items(menu, handlers.extension, handlers.settings, handlers.drawer_key, true);
 }
 
 export function launch_uri_async(uri, cancel) {
@@ -102,7 +102,7 @@ export function launch_uri_async(uri, cancel) {
         try {
             Gio.AppInfo.launch_default_for_uri_finish(res);
         } catch (err) {
-            console.debug('[shoal] Failed to launch URI:', err);
+            console.debug('[tray] Failed to launch URI:', err);
         }
     });
 }
@@ -110,9 +110,9 @@ export function launch_uri_async(uri, cancel) {
 function append_submenu_node(target_menu, info, sub_nodes, count, depth, handlers) {
     const sub_item = new PopupMenu.PopupSubMenuMenuItem(info.label || 'Submenu');
     sub_item.setSensitive(info.enabled);
-    sub_item.menu._shoal_alive = true;
+    sub_item.menu._tray_alive = true;
     sub_item.menu.connect('destroy', () => {
-        sub_item.menu._shoal_alive = false;
+        sub_item.menu._tray_alive = false;
     });
     sub_item.menu.connect('open-state-changed', (_m, is_open) => {
         handlers?.on_submenu_state?.(info.item_id, sub_item.menu, is_open, depth);
