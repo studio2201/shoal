@@ -35,11 +35,8 @@ function read_stream_bytes_async(stream, cancel, chunks, total_bytes, done) {
 }
 
 function try_or(fn, fallback = null) {
-    try {
-        return fn();
-    } catch (_err) {
-        return fallback;
-    }
+    try { return fn(); }
+    catch (_err) { return fallback; }
 }
 function http_unix_promise(socket_path, method, req_path, host, body_json, cancel) {
     return new Promise((resolve) => {
@@ -80,11 +77,8 @@ export function dbus_call_async(bus_type, dest, path, iface, method, params, can
             : Gio.DBusCallFlags.NONE;
         conn.call(dest, path, iface, method, params ?? null, null, flags, -1, cancel, (c, res) => {
             if (cancel?.is_cancelled()) return resolve([null, null]);
-            try {
-                return resolve([c.call_finish(res), null]);
-            } catch (err) {
-                return resolve([null, err]);
-            }
+            try { return resolve([c.call_finish(res), null]); }
+            catch (err) { return resolve([null, err]); }
         });
     });
     if (cb) promise.then(([res, err]) => cb(res, err));
@@ -150,7 +144,7 @@ export class ServiceButton {
         this._button = btn;
         btn.should_be_visible = () => this.should_be_visible();
         this._cancel = new Gio.Cancellable();
-        this._evt_id = btn.connect('event', (_a, ev) => this._on_button_event(ev));
+        this._evt_id = btn.connect('captured-event', (_a, ev) => this._on_button_event(ev));
         this._menu_id = btn.menu.connect('open-state-changed', (_m, open) => {
             if (!open) return;
             this._tooltip?.hide(this._button);
@@ -185,17 +179,23 @@ export class ServiceButton {
         else if (et === Clutter.EventType.LEAVE) this._tooltip?.hide(this._button);
         else if (et === Clutter.EventType.BUTTON_PRESS || et === Clutter.EventType.TOUCH_BEGIN) {
             this._tooltip?.hide(this._button);
-            const btn_num = et === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;
-            const cb = btn_num === 1 ? this._opts.on_primary_click : (btn_num === 2 ? this._opts.on_middle_click : null);
-            if (cb) {
-                cb();
-                return Clutter.EVENT_STOP;
-            }
-            if (btn_num === 1 || btn_num === 3) {
+            const b = et === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;
+            const cb = b === 1 ? this._opts.on_primary_click : (b === 2 ? this._opts.on_middle_click : null);
+            if (cb) return (this._pressed_btn = b, Clutter.EVENT_STOP);
+            if (b === 1 || b === 3) {
                 if (this._button?.menu?.isEmpty()) this._opts.on_menu_open?.(this._button?.menu);
                 this._button?.menu?.toggle();
                 return Clutter.EVENT_STOP;
             }
+        } else if (et === Clutter.EventType.BUTTON_RELEASE || et === Clutter.EventType.TOUCH_END) {
+            const b = et === Clutter.EventType.BUTTON_RELEASE ? event.get_button() : 1;
+            const cb = b === 1 ? this._opts.on_primary_click : (b === 2 ? this._opts.on_middle_click : null);
+            if (cb && this._pressed_btn === b) {
+                this._pressed_btn = 0;
+                cb();
+                return Clutter.EVENT_STOP;
+            }
+            this._pressed_btn = 0;
         }
         return Clutter.EVENT_PROPAGATE;
     }

@@ -237,7 +237,7 @@ export function create_openclaw_popover(actor, on_submit, on_open) {
     row.add_child(entry);
     row.add_child(send_btn);
     const foot = new St.BoxLayout({ style_class: 'shoal-oc-foot' });
-    const foot_lbl = new St.Label({ text: '● Ready', x_expand: true });
+    const foot_lbl = new St.Label({ text: '● Ready', style_class: 'shoal-oc-ok', x_expand: true });
     const open_btn = new St.Button({ label: 'Open UI ↗', style_class: 'shoal-oc-link' });
     open_btn.connect('clicked', on_open);
     foot.add_child(foot_lbl);
@@ -252,5 +252,6 @@ export function sync_openclaw_popover(ui, s, dot) {
     const reason = top ? `${top.title}: ${top.body || ''}`.trim() : (s.degraded || s.state === 'offline' ? s.body : '');
     ui.attn_btn.visible = Boolean(reason);
     if (reason) ui.attn_btn.set_label(`▲ ${reason.length > 72 ? `${reason.slice(0, 71)}…` : reason}`);
+    ui.foot_lbl.style_class = s.state === 'offline' ? 'shoal-oc-err' : (s.state === 'attention' || s.degraded ? 'shoal-oc-warn' : 'shoal-oc-ok');
     ui.foot_lbl.set_text(`${dot} ${s.state === 'idle' ? 'Ready' : s.title.replace('OpenClaw · ', '')}`);
 }
