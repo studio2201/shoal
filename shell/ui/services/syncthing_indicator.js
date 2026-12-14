@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Optional native Syncthing top-bar indicator with async Soup polling and systemd controls.
-
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -12,7 +11,6 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as stc from '../../../core/tray/syncthing_client.js';
 import { disconnect_signal, launch_uri_async, populate_syncthing_menu } from '../../tray/menu_builder.js';
 import { ServiceButton, systemd_unit_action_async } from './service_base.js';
-
 const DECODER = new TextDecoder('utf-8');
 
 function read_text_async(path, cancel) {
@@ -252,6 +250,7 @@ export function sync_openclaw_popover(ui, s, dot) {
     const reason = top ? `${top.title}: ${top.body || ''}`.trim() : (s.degraded || s.state === 'offline' ? s.body : '');
     ui.attn_btn.visible = Boolean(reason);
     if (reason) ui.attn_btn.set_label(`▲ ${reason.length > 72 ? `${reason.slice(0, 71)}…` : reason}`);
-    ui.foot_lbl.style_class = s.state === 'offline' ? 'shoal-oc-err' : (s.state === 'attention' || s.degraded ? 'shoal-oc-warn' : 'shoal-oc-ok');
+    const cls = s.state === 'offline' ? 'err' : (s.state === 'attention' || s.degraded ? 'warn' : 'ok');
+    ui.foot_lbl.style_class = `shoal-oc-${cls}`;
     ui.foot_lbl.set_text(`${dot} ${s.state === 'idle' ? 'Ready' : s.title.replace('OpenClaw · ', '')}`);
 }
