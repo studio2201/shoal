@@ -90,18 +90,14 @@ export function systemd_unit_action_async(is_system, unit, verb, cancel, cb) {
 }
 export class ServiceButton {
     constructor(settings, extension, opts, extras = {}) {
-        this._settings = settings;
-        this._extension = extension;
-        this._opts = opts;
-        this._tooltip = extras.tooltip ?? null;
-        this._drawer = extras.drawer ?? null;
-        this._on_state_changed = extras.on_state_changed ?? null;
+        Object.assign(this, {
+            _settings: settings, _extension: extension, _opts: opts, _summary: opts.default_summary,
+            _tooltip: extras.tooltip ?? null, _drawer: extras.drawer ?? null, _summary_sig: '',
+            _on_state_changed: extras.on_state_changed ?? null, _destroyed: false,
+            _fx_state: { desat: null, bc: null },
+        });
         this._button = this._icon = this._attn_dot = this._cancel = null;
         this._poll_id = this._evt_id = this._menu_id = this._pressed_btn = 0;
-        this._fx_state = { desat: null, bc: null };
-        this._summary = opts.default_summary;
-        this._summary_sig = '';
-        this._destroyed = false;
     }
     get active() { return Boolean(this._button && !this._destroyed); }
     get container() { return this._button?.container ?? null; }
@@ -162,8 +158,7 @@ export class ServiceButton {
         disconnect_signal(this._button?.menu, this._menu_id);
         this._evt_id = this._menu_id = this._pressed_btn = 0;
         if (this._button) this._button._destroyed = true;
-        this._button?.container?.remove_all_transitions();
-        this._button?.remove_all_transitions();
+        for (const a of [this._button?.container, this._button]) a?.remove_all_transitions();
         this._button?.destroy();
         this._button = this._icon = this._attn_dot = this._cancel = null;
         this._fx_state = { desat: null, bc: null };
@@ -196,6 +191,12 @@ export class ServiceButton {
                 return Clutter.EVENT_STOP;
             }
             this._pressed_btn = 0;
+        } else if (et === Clutter.EventType.KEY_PRESS && this._opts.on_primary_click) {
+            const k = event.get_key_symbol();
+            if (k === Clutter.KEY_Return || k === Clutter.KEY_KP_Enter || k === Clutter.KEY_space) {
+                this._opts.on_primary_click();
+                return Clutter.EVENT_STOP;
+            }
         }
         return Clutter.EVENT_PROPAGATE;
     }
@@ -220,8 +221,7 @@ export class ServiceButton {
         apply_indicator_visuals(this._button, this._icon, this._attn_dot, this._fx_state, this._settings, is_attn);
     }
     cancel_poll() {
-        if (this._poll_id === 0) return;
-        GLib.Source.remove(this._poll_id);
+        if (this._poll_id) GLib.Source.remove(this._poll_id);
         this._poll_id = 0;
     }
     schedule_poll(delay_ms, fn) {
