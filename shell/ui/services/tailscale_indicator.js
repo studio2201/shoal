@@ -15,7 +15,7 @@ import { WrappedIndicator } from './systemd_caffeine.js';
 
 const TS_SOCKET = '/run/tailscale/tailscaled.sock';
 const TS_HOST = 'local-tailscaled.sock';
-const OPENCLAW_HEALTH = 'http://127.0.0.1:18789/health';
+const oc_health_url = (base) => `${String(base || 'http://127.0.0.1:18789/').replace(/\/+$/, '')}/health`;
 const BRIDGE_HOST = 'openclaw-tray-bridge';
 const DECODER = new TextDecoder('utf-8');
 const oc_path = (...parts) => GLib.build_filenamev([GLib.get_home_dir(), '.openclaw', ...parts]);
@@ -94,11 +94,11 @@ export class OpenClawIndicator extends WrappedIndicator {
     constructor(settings, extension, extras = {}) {
         super(settings, extension);
         this._session = this._ws_mon = this._ui = null;
-        this._ws_mon_id = 0;
+        this._ws_mon_id = this._cfg_id = 0;
         this._btn = new ServiceButton(settings, extension, {
             drawer_key: 'openclaw', area_id: 'tray-openclaw', title: 'OpenClaw',
             icon_file: 'tray-openclaw-symbolic.svg', fallback_icon: 'utilities-system-monitor-symbolic',
-            default_summary: stc.summarize_openclaw_state(false, null, null),
+            default_summary: stc.summarize_openclaw_state(false, null, null, { gateway_url: settings.openclaw_gateway_url() }),
             is_enabled: (s) => s.show_openclaw_indicator(),
             on_init: () => this._start(), on_teardown: () => this._stop(),
             on_primary_click: () => this._toggle_popover(),
@@ -115,27 +115,25 @@ export class OpenClawIndicator extends WrappedIndicator {
         }
         try {
             this._ws_mon = Gio.File.new_for_path(oc_path('workspace')).monitor_directory(Gio.FileMonitorFlags.NONE, null);
-            this._ws_mon_id = this._ws_mon.connect('changed', (_m, file) => {
-                const n = file?.get_basename();
+            this._ws_mon_id = this._ws_mon.connect('changed', (_m, f) => {
+                const n = f?.get_basename();
                 if ((n === 'shell-state.json' || n === 'health-status.json') && !this._destroyed && this._btn.active) {
                     this._btn.schedule_poll(250, (c) => this._poll(c));
                 }
             });
-        } catch (_err) {
-            this._ws_mon = null;
-        }
+        } catch (_err) { this._ws_mon = null; }
+        this._cfg_id = this._settings.ext.connect('changed', (_gs, k) => (k?.startsWith('openclaw-') && !this._destroyed &&
+            this._btn.active ? this._btn.schedule_poll(150, (c) => this._poll(c)) : null));
         this._poll(this._btn.cancel);
     }
     _stop() {
+        disconnect_signal(this._settings?.ext, this._cfg_id);
         disconnect_signal(this._ws_mon, this._ws_mon_id);
         disconnect_signal(this._ui?.entry?.clutter_text, this._ui?.entry_id || 0);
-        this._ws_mon_id = 0;
+        this._ws_mon_id = this._cfg_id = 0;
         this._ws_mon?.cancel();
         this._session?.abort();
-        if (this._ui?.pop) {
-            this._ui.mgr?.removeMenu(this._ui.pop);
-            this._ui.pop.destroy();
-        }
+        if (this._ui?.pop) { this._ui.mgr?.removeMenu(this._ui.pop); this._ui.pop.destroy(); }
         this._ui = this._ws_mon = this._session = null;
     }
     _toggle_popover() {
@@ -165,7 +163,8 @@ export class OpenClawIndicator extends WrappedIndicator {
     }
     _probe_gateway(cancel) {
         return new Promise((resolve) => {
-            const msg = !cancel?.is_cancelled() && !this._destroyed ? Soup.Message.new('GET', OPENCLAW_HEALTH) : null;
+            const u = oc_health_url(this._settings.openclaw_gateway_url());
+            const msg = !cancel?.is_cancelled() && !this._destroyed ? Soup.Message.new('GET', u) : null;
             if (!this._session || !msg) return resolve(false);
             return this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, cancel, (sess, res) => {
                 if (cancel.is_cancelled() || this._destroyed) return resolve(false);
@@ -201,7 +200,9 @@ export class OpenClawIndicator extends WrappedIndicator {
             this._read_oc_json(['workspace', 'health-status.json'], stc.parse_openclaw_health, cancel),
         ]);
         if (cancel.is_cancelled() || this._destroyed || !this._btn.active) return;
-        this._btn.set_summary(stc.summarize_openclaw_state(up, shell_state, health));
+        const s = this._settings;
+        const cfg = { gateway_url: s.openclaw_gateway_url(), dashboard_url: s.openclaw_dashboard_url() };
+        this._btn.set_summary(stc.summarize_openclaw_state(up, shell_state, health, cfg));
         this._sync_popover();
         this._btn.schedule_poll(up ? 30000 : 5000, (c) => this._poll(c));
     }
@@ -213,7 +214,7 @@ export class OpenClawIndicator extends WrappedIndicator {
     _service_action(verb) {
         const cancel = this._btn.cancel;
         if (!cancel || cancel.is_cancelled() || this._destroyed) return;
-        systemd_unit_action_async(false, 'openclaw-gateway.service', verb, cancel, () => {
+        systemd_unit_action_async(false, this._settings.openclaw_service_unit(), verb, cancel, () => {
             if (!cancel.is_cancelled() && this._btn.active) this._btn.schedule_poll(1500, (c) => this._poll(c));
         });
     }

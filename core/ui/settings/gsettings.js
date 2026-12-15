@@ -2,6 +2,7 @@
 // Typed wrapper (ExtensionSettings) around Tray GSettings schema keys and defaults.
 
 import { normalize_unit_name } from '../../tray/service_parsers.js';
+import { normalize_openclaw_url } from '../../tray/syncthing_client.js';
 import { format_rgba, parse_rgba } from '../../../shell/ui/settings/color.js';
 
 export const TRAY_POSITIONS = Object.freeze(['right', 'center', 'left']);
@@ -9,6 +10,8 @@ export const MIDDLE_CLICK_ACTIONS = Object.freeze(['secondary-activate', 'open-m
 export const DEFAULT_WATCHED_UNITS = Object.freeze([
     'sshd.service', 'syncthing.service', 'tailscaled.service',
 ]);
+export const DEFAULT_OPENCLAW_GATEWAY = 'http://127.0.0.1:18789/';
+export const DEFAULT_OPENCLAW_UNIT = 'openclaw-gateway.service';
 const DEFAULT_ATTENTION_COLOR = 'rgb(255,0,0)';
 
 const BOOL_KEYS = Object.freeze([
@@ -44,6 +47,11 @@ const ENUM_SPEC = Object.freeze({
     'tray-pos': [TRAY_POSITIONS, 'right'],
     'middle-click-action': [MIDDLE_CLICK_ACTIONS, 'secondary-activate'],
 });
+const STR_SPEC = Object.freeze({
+    'openclaw-gateway-url': (v) => normalize_openclaw_url(v, DEFAULT_OPENCLAW_GATEWAY, true),
+    'openclaw-dashboard-url': (v) => normalize_openclaw_url(v, '', true),
+    'openclaw-service-unit': (v) => normalize_unit_name(v) || DEFAULT_OPENCLAW_UNIT,
+});
 
 export class ExtensionSettings {
     constructor(ext_settings) {
@@ -53,10 +61,7 @@ export class ExtensionSettings {
             if (key) this._cache.delete(key);
             else this._cache.clear();
         });
-        this._bind_bools();
-        this._bind_uints();
-        this._bind_doubles();
-        this._bind_enums();
+        this._bind_bools(); this._bind_uints(); this._bind_doubles(); this._bind_enums(); this._bind_strings();
     }
 
     _bind_bools() {
@@ -173,6 +178,19 @@ export class ExtensionSettings {
         this.ext.set_strv(key, next);
     }
 
+    _bind_strings() {
+        for (const [key, norm_fn] of Object.entries(STR_SPEC)) {
+            const prop = key.replace(/-/g, '_');
+            this[prop] = () => {
+                if (!this._cache.has(key)) this._cache.set(key, norm_fn(this.ext.get_string(key)));
+                return this._cache.get(key);
+            };
+            this[`set_${prop}`] = (v) => {
+                const next = norm_fn(v);
+                if (this.ext.get_string(key) !== next) this.ext.set_string(key, next);
+            };
+        }
+    }
     hidden_apps() { return this._read_strv('hidden-apps', (r) => String(r || '').trim().toLowerCase()); }
     set_hidden_apps(list) { this._write_strv('hidden-apps', list, (r) => String(r || '').trim().toLowerCase()); }
     watched_systemd_units() { return this._read_strv('watched-systemd-units', normalize_unit_name); }
@@ -218,8 +236,9 @@ export class ExtensionSettings {
             this.set_show_caffeine_indicator(false);
             this.set_show_openclaw_indicator(false);
             this.set_show_tile_in_tray(false);
-            this.set_watched_systemd_units(DEFAULT_WATCHED_UNITS);
-            this.set_hidden_apps([]);
+            this.set_openclaw_gateway_url(DEFAULT_OPENCLAW_GATEWAY); this.set_openclaw_dashboard_url('');
+            this.set_openclaw_service_unit(DEFAULT_OPENCLAW_UNIT);
+            this.set_watched_systemd_units(DEFAULT_WATCHED_UNITS); this.set_hidden_apps([]);
             this.set_attention_color_rgba(DEFAULT_ATTENTION_COLOR);
         } finally {
             this.ext.apply();

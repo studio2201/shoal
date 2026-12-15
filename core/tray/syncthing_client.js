@@ -178,9 +178,10 @@ function strip_openclaw_markdown(raw, max_len = 160) {
     return clean.length > max_len ? `${clean.slice(0, max_len - 1)}…` : clean;
 }
 const OC_URL_RE = /^(https?:\/\/(127\.0\.0\.1|localhost|\[::1\])|https:\/\/[a-z0-9.-]+\.ts\.net)(:\d+)?(\/[^\s]*)?$/i;
-export function normalize_openclaw_url(raw_url, fallback = 'http://127.0.0.1:18789/') {
+const OC_HTTPS_RE = /^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?(\/[^\s]*)?$/i;
+export function normalize_openclaw_url(raw_url, fallback = 'http://127.0.0.1:18789/', allow_https = false) {
     const clean = typeof raw_url === 'string' ? raw_url.trim() : '';
-    return OC_URL_RE.test(clean) ? clean : fallback;
+    return (OC_URL_RE.test(clean) || (allow_https && OC_HTTPS_RE.test(clean))) ? clean : fallback;
 }
 export function parse_openclaw_health(raw_text) {
     const raw = parse_json_obj(raw_text);
@@ -218,18 +219,15 @@ export function parse_openclaw_shell_state(raw_text) {
         last_reply: strip_openclaw_markdown(str(raw.last_reply), 160), updated_at: str(raw.updated_at), attention,
     };
 }
-export function summarize_openclaw_state(gateway_up, shell_state = null, health = null) {
-    const dashboard_url = shell_state?.dashboard_url || 'http://127.0.0.1:18789/';
-    const attention = shell_state?.attention || [];
-    const active_tasks = shell_state?.active_tasks || 0;
-    const last_reply = shell_state?.last_reply || '';
-    const checks = health?.checks || [];
+export function summarize_openclaw_state(gateway_up, shell_state = null, health = null, cfg = null) {
+    const gw_url = cfg?.gateway_url || 'http://127.0.0.1:18789/';
+    const dashboard_url = cfg?.dashboard_url || shell_state?.dashboard_url || gw_url;
+    const [attention, active_tasks] = [shell_state?.attention || [], shell_state?.active_tasks || 0];
+    const [last_reply, checks] = [shell_state?.last_reply || '', health?.checks || []];
     if (!gateway_up) {
-        return {
-            state: 'offline', needs_attention: true, degraded: true, active_tasks: 0, attention,
-            last_reply, dashboard_url, title: 'OpenClaw · Offline',
-            body: 'Gateway not running on 127.0.0.1:18789', checks: [],
-        };
+        const host = gw_url.replace(/^https?:\/\//i, '').replace(/\/.*$/, '') || '127.0.0.1:18789';
+        return { state: 'offline', needs_attention: true, degraded: true, active_tasks: 0, attention,
+            last_reply, dashboard_url, title: 'OpenClaw · Offline', body: `Gateway unreachable (${host})`, checks: [] };
     }
     const hst = health?.status === 'critical' || health?.status === 'warn' ? health.status : 'ok';
     const degraded = hst !== 'ok';

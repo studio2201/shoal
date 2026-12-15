@@ -165,10 +165,11 @@ function verify_tooltip_and_services() {
     const s = stc.summarize_openclaw_state;
     const [o0, oa, ow, oi, od] = [s(false, st, oc), s(true, st, oc), s(true, { ...st, attention: [], active_tasks: 1 }),
         s(true, { ...st, attention: [] }, oc), s(true, null, stc.parse_openclaw_health('{"status":"critical"}'))];
-    assert(o0.needs_attention && oa.needs_attention && oa.title.includes('Needs Approval (1)') &&
-        ow.state === 'working' && !oi.needs_attention && oi.last_reply === 'Hello world' &&
-        oi.dashboard_url === 'https://h.ts.net/oc' && od.degraded && !stc.parse_openclaw_shell_state('{bad') &&
-        ['javascript:x', 'https://evil.com/x'].every((u) => stc.normalize_openclaw_url(u).endsWith(':18789/')), 'openclaw');
+    assert(o0.needs_attention && oa.needs_attention && oa.title.includes('Needs Approval (1)') && ow.state === 'working' &&
+        !oi.needs_attention && oi.last_reply === 'Hello world' && oi.dashboard_url === 'https://h.ts.net/oc' && od.degraded &&
+        !stc.parse_openclaw_shell_state('{bad') && ['javascript:x', 'https://evil.com/x'].every((u) =>
+            stc.normalize_openclaw_url(u).endsWith(':18789/')) && !stc.normalize_openclaw_url('http://evil.com/', '', true) &&
+        stc.normalize_openclaw_url('https://openclaw.clownhouse.io/', '', true).includes('clownhouse.io'), 'openclaw');
     const [r1, r2] = ['HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}',
         'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n1\r\n!\r\n0\r\n\r\n'].map(sp.decode_http_response);
     const [su_up, su_ok] = [sp.summarize_sysupdate_state('47.0', '48.0', ['d']), sp.summarize_sysupdate_state('48.0', '', [])];
@@ -238,8 +239,7 @@ async function verify_gtk_and_watcher(ext_settings, s, tmp_dir) {
             { getSettings: () => ext_settings }).fillPreferencesWindow(win);
         roots.push(win);
     } catch (e) { if (!String(e).includes('Typelib file for namespace')) throw e; }
-    const s_labels = ['Show Syncthing Indicator', 'Show OpenClaw System Health Indicator',
-        'Integrate Tile into Tray Tray', 'Watched Systemd Units'];
+    const s_labels = ['Show Syncthing Indicator', 'OpenClaw Connection', 'Gateway Health URL', 'Watched Systemd Units'];
     assert(s_labels.every((lbl) => check_labels(roots[3], Gtk, lbl)), 'Services labels missing');
     for (const root of roots) check_labels(root, Gtk);
     for (const [obj, sig] of sigs) obj.disconnect(sig);
