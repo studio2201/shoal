@@ -171,7 +171,7 @@ function parse_json_obj(raw_text) {
         return null;
     }
 }
-export function strip_openclaw_markdown(raw, max_len = 160) {
+function strip_openclaw_markdown(raw, max_len = 160) {
     if (typeof raw !== 'string') return '';
     const clean = raw.replace(/```[\s\S]*?```/g, ' [code] ').replace(/`([^`]+)`/g, '$1')
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_~#>]+/g, '').replace(/\s+/g, ' ').trim();

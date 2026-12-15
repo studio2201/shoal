@@ -37,7 +37,7 @@ export function append_prefs_menu_item(popup_menu, extension, add_separator = fa
     popup_menu.addMenuItem(prefs_item);
 }
 
-export function append_drawer_menu_item(popup_menu, settings, drawer_key, add_separator = false) {
+function append_drawer_menu_item(popup_menu, settings, drawer_key, add_separator = false) {
     if (!popup_menu || !settings || !drawer_key) return false;
     if (add_separator) {
         popup_menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());

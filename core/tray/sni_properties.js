@@ -20,17 +20,17 @@ export const SNI_SIGNAL_NAMES = Object.freeze([
     'XAyatanaNewLabel',
 ]);
 
-export function unpack_str(dict, key, fallback = '') {
+function unpack_str(dict, key, fallback = '') {
     const s = unpack_variant(dict[key]);
     return typeof s === 'string' ? s : fallback;
 }
 
-export function unpack_bool(dict, key, fallback = false) {
+function unpack_bool(dict, key, fallback = false) {
     const b = unpack_variant(dict[key]);
     return b === null ? fallback : Boolean(b);
 }
 
-export function unpack_pixmaps(dict, key) {
+function unpack_pixmaps(dict, key) {
     const arr = unpack_variant(dict[key]);
     return Array.isArray(arr) ? arr : [];
 }

@@ -125,7 +125,7 @@ export function resolve_proxy_icon(proxy, size, scale, is_attn, prev_key) {
     if (prev_key === 'fallback') return null;
     return { key: 'fallback', icon_name: 'application-x-executable-symbolic' };
 }
-export function sync_icon_effect(actor, current_fx, name, active, make_fx, apply_fx) {
+function sync_icon_effect(actor, current_fx, name, active, make_fx, apply_fx) {
     if (active) {
         const fx = current_fx || make_fx();
         if (!current_fx) actor.add_effect_with_name(name, fx);
