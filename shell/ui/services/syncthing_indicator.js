@@ -5,9 +5,6 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Graphene from 'gi://Graphene';
 import Soup from 'gi://Soup';
-import St from 'gi://St';
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as stc from '../../../core/tray/syncthing_client.js';
 import { disconnect_signal, launch_uri_async, populate_syncthing_menu } from '../../tray/menu_builder.js';
 import { ServiceButton, systemd_unit_action_async } from './service_base.js';
@@ -215,42 +212,4 @@ export class SyncthingIndicator {
         this._btn.destroy();
         this._settings = this._extension = this._session = this._config = null;
     }
-}
-export function create_openclaw_popover(actor, on_submit, on_open) {
-    const pop = new PopupMenu.PopupMenu(actor, 0.5, St.Side.TOP);
-    pop.actor.add_style_class_name('panel-menu');
-    Main.uiGroup.add_child(pop.actor);
-    pop.actor.hide();
-    const mgr = new PopupMenu.PopupMenuManager(actor);
-    mgr.addMenu(pop);
-    const box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'tray-oc-box' });
-    const attn_btn = new St.Button({ style_class: 'tray-oc-attn', x_expand: true, visible: false });
-    attn_btn.connect('clicked', on_open);
-    const row = new St.BoxLayout({ style_class: 'tray-oc-row' });
-    const entry = new St.Entry({ hint_text: 'Ask OpenClaw…', style_class: 'tray-oc-entry', can_focus: true, x_expand: true });
-    const entry_id = entry.clutter_text.connect('activate', on_submit);
-    const send_btn = new St.Button({ label: '↵', style_class: 'tray-oc-send' });
-    send_btn.connect('clicked', on_submit);
-    row.add_child(entry);
-    row.add_child(send_btn);
-    const foot = new St.BoxLayout({ style_class: 'tray-oc-foot' });
-    const foot_lbl = new St.Label({ text: '● Ready', style_class: 'tray-oc-ok', x_expand: true });
-    const open_btn = new St.Button({ label: 'Open UI ↗', style_class: 'tray-oc-link' });
-    open_btn.connect('clicked', on_open);
-    foot.add_child(foot_lbl);
-    foot.add_child(open_btn);
-    for (const w of [attn_btn, row, foot]) box.add_child(w);
-    pop.box.add_child(box);
-    return { pop, mgr, attn_btn, entry, entry_id, foot_lbl };
-}
-export function sync_openclaw_popover(ui, s, dot) {
-    if (!ui) return;
-    const top = s.attention[0] ?? null;
-    const r_top = top ? (top.body ? `${top.title}: ${top.body}` : top.title) : '';
-    const reason = top ? r_top : (s.degraded || s.state === 'offline' ? s.body : '');
-    ui.attn_btn.visible = Boolean(reason);
-    if (reason) ui.attn_btn.set_label(`▲ ${reason.length > 72 ? `${reason.slice(0, 71)}…` : reason}`);
-    const cls = s.state === 'offline' ? 'err' : (s.state === 'attention' || s.degraded ? 'warn' : 'ok');
-    ui.foot_lbl.style_class = `tray-oc-${cls}`;
-    ui.foot_lbl.set_text(`${dot} ${s.state === 'idle' ? 'Ready' : s.title.replace('OpenClaw · ', '')}`);
 }

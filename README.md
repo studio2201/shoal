@@ -26,7 +26,7 @@ Derived from [Ubuntu AppIndicator and KStatusNotifierItem Support](https://githu
 | **Native `com.canonical.dbusmenu`** | **Built-in** | Renders nested submenus, checkmarks, radio items, separators, and menu icons inside native GNOME Shell `PopupMenu` widgets, plus an optional **Tray Settings & About…** shortcut. |
 | **Real-Time Clutter Shader Effects** | **Configurable** | Harmonize colorful third-party tray icons with your GNOME top bar using GPU-accelerated desaturation (`0–100%`), brightness, contrast, and opacity. |
 | **Slide-Out Inline Tray Drawer & Clock Spacer** | **Configurable** | Collapse secondary icons behind an animated `>` / `<` chevron drawer that slides outward by panel side and mirrors its width next to the GNOME clock to keep the clock centered. |
-| **8 Optional Services &amp; Tile Tray Integration** | **Opt-In** | Enable zero-subprocess indicators for **Syncthing**, **GNOME OS Updates &amp; Sysexts (`sysupdate1`)**, **Tailscale VPN**, **Podman Containers**, **Systemd Units**, **Caffeine Keep-Awake**, and **OpenClaw Comms &amp; Governance** (left-click quick-send popover, middle-click Web UI, right-click control plane, attention-dot alerts), or **integrate Tile** into Tray's tray &amp; drawer. |
+| **7 Optional Services &amp; Tile Tray Integration** | **Opt-In** | Enable zero-subprocess indicators for **Syncthing**, **GNOME OS Updates &amp; Sysexts (`sysupdate1`)**, **Tailscale VPN**, **Podman Containers**, **Systemd Units**, and **Caffeine Keep-Awake**, or **integrate Tile** into Tray's tray &amp; drawer. |
 | **Mouse-Wheel & Middle-Click Actions** | **Active** | Scroll over tray icons to adjust volume/zoom (`Scroll(delta, orientation)`), left-click to activate (`Activate(x, y)`), and middle-click to trigger `SecondaryActivate(x, y)`. |
 
 ### Built-In Service Click Grammar
@@ -35,7 +35,6 @@ Every built-in service indicator follows a zero-surprise 3-button convention—l
 
 | Indicator | Left-Click | Middle-Click | Right-Click | Attention Dot |
 | :--- | :--- | :--- | :--- | :--- |
-| **OpenClaw** | Quick Comms Popover | Open Web Dashboard | Governance Menu (`Stop`/`Start` separated) | Approvals, errors, pairing, degraded/offline |
 | **Syncthing** | Menu (Synced Folders) | Open Syncthing Web UI | Folders, Rescan, Pause/Resume, separated `Restart`/`Stop` | Sync errors |
 | **Tailscale** | Menu (Peers & IP) | Copy Self Tailscale IP | Peers, Refresh, separated `Disconnect`/`Connect` | `NeedsLogin` |
 | **Caffeine** | Toggle Keep-Awake | Keep Awake (1 Hour) | Toggle & 1-Hour timer | Active / Awake |
@@ -67,7 +66,7 @@ gnome-extensions prefs tray@studio2201.github.io
 | Tab | Controls Included |
 | :--- | :--- |
 | **1. Tray & Panel** | Top Bar Position (`Right Box — Near Quick Settings`, `Center Box — Near Clock`, `Left Box — Near Activities`), Top Bar Order Index (`0–10`), Inline Tray Drawer hidden-item management & Reset Hidden Items, Hover Tooltips toggle, Compact Indicator Spacing toggle, Legacy XWayland System Tray (`Shell.TrayManager`) toggle, Middle-Click Action, Scroll Wheel Forwarding toggle, and **Reset to Tray Defaults**. |
-| **2. Services** | Individual opt-in switches (`off` by default) for **Syncthing**, **GNOME OS Updates & Sysexts**, **Tailscale VPN**, **Podman Containers**, **Systemd Service Monitor** (with custom unit list), **Caffeine Keep-Awake**, **OpenClaw System Health**, and **Integrate Tile into Tray Tray**. |
+| **2. Services** | Individual opt-in switches (`off` by default) for **Syncthing**, **GNOME OS Updates & Sysexts**, **Tailscale VPN**, **Podman Containers**, **Systemd Service Monitor** (with custom unit list), **Caffeine Keep-Awake**, and **Integrate Tile into Tray Tray**. |
 | **3. Icons & Effects** | Icon Size Override (`0 = Auto`, `16–48 px`), Icon Opacity (`64–255`), Desaturation Toward Monochrome (`0–100%`), Icon Brightness Shift (`-100%` to `+100%`), Icon Contrast Shift (`-100%` to `+100%`), Attention Dot Badge toggle, Attention Accent Color picker, **Quick Color Presets**, and **Sync Color Across Suite**. |
 | **4. About & Support** | Release version (`v1.13.0`), `GPL-3.0-or-later` license & Ubuntu AppIndicator attribution, **Star Tray on GitHub**, **Tuition, Not Coffee — Help send my daughter to college**, **Project Website**, and **Report an Issue**. |
 

@@ -111,26 +111,6 @@
       <summary>Show Caffeine keep-awake top-bar indicator</summary>
       <description>Displays an optional session idle/suspend inhibitor toggle indicator in the top bar.</description>
     </key>
-    <key name="show-openclaw-indicator" type="b">
-      <default>false</default>
-      <summary>Show OpenClaw system health top-bar indicator</summary>
-      <description>Monitors OpenClaw gateway status, scheduled health checks, and local service controls in the top bar.</description>
-    </key>
-    <key name="openclaw-gateway-url" type="s">
-      <default>'http://127.0.0.1:18789/'</default>
-      <summary>OpenClaw gateway base URL for health probes</summary>
-      <description>Base URL probed at /health for OpenClaw status (loopback HTTP or HTTPS, e.g. Tailscale Serve URL).</description>
-    </key>
-    <key name="openclaw-dashboard-url" type="s">
-      <default>''</default>
-      <summary>OpenClaw web dashboard URL override</summary>
-      <description>Optional HTTPS or loopback URL opened by Open OpenClaw / Open UI (falls back to shell-state.json or gateway URL).</description>
-    </key>
-    <key name="openclaw-service-unit" type="s">
-      <default>'openclaw-gateway.service'</default>
-      <summary>Local OpenClaw systemd user unit</summary>
-      <description>User systemd unit controlled by Start/Stop/Restart in the OpenClaw tray menu (e.g. openclaw-gateway.service or openclaw-node.service).</description>
-    </key>
     <key name="show-tile-in-tray" type="b">
       <default>false</default>
       <summary>Integrate Tile icon into Tray tray</summary>

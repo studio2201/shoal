@@ -11,7 +11,7 @@ import { CaffeineIndicator, SystemdMonitorIndicator } from '../ui/services/syste
 import { TileTrayAdapter, PodmanIndicator } from '../ui/services/podman_indicator.js';
 import { SyncthingIndicator } from '../ui/services/syncthing_indicator.js';
 import { SysupdateIndicator } from '../ui/services/sysupdate_indicator.js';
-import { OpenClawIndicator, TailscaleIndicator } from '../ui/services/tailscale_indicator.js';
+import { TailscaleIndicator } from '../ui/services/tailscale_indicator.js';
 import { TrayDrawer, relayout_tray_containers } from '../ui/tray_drawer.js';
 import { TrayTooltip } from '../ui/tray_tooltip.js';
 import { clear_icon_path_cache } from './icon_resolver.js';
@@ -25,7 +25,7 @@ const SERVICE_SPECS = [
     ['show-syncthing-indicator', SyncthingIndicator], ['show-sysupdate-indicator', SysupdateIndicator],
     ['show-tailscale-indicator', TailscaleIndicator], ['show-podman-indicator', PodmanIndicator],
     ['show-systemd-indicator', SystemdMonitorIndicator], ['show-caffeine-indicator', CaffeineIndicator],
-    ['show-openclaw-indicator', OpenClawIndicator], ['show-tile-in-tray', TileTrayAdapter],
+    ['show-tile-in-tray', TileTrayAdapter],
 ];
 
 export class TrayWatcher {

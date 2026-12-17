@@ -16,7 +16,7 @@ import { ItemProxy } from '../shell/tray/item_proxy.js';
 import { WatcherBus } from '../shell/tray/watcher_bus.js';
 const REPO_ROOT = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().get_path();
 const SERVICE_PROPS = ['show_syncthing_indicator', 'show_sysupdate_indicator', 'show_tailscale_indicator',
-    'show_podman_indicator', 'show_systemd_indicator', 'show_caffeine_indicator', 'show_openclaw_indicator',
+    'show_podman_indicator', 'show_systemd_indicator', 'show_caffeine_indicator',
     'show_tile_in_tray'];
 function assert(cond, msg) { if (!cond) throw new Error(`Verification failed: ${msg}`); }
 function rm_tree(path) {
@@ -159,17 +159,6 @@ function verify_tooltip_and_services() {
         stc.extract_syncthing_total_bytes({ total: { inBytesTotal: 3, outBytesTotal: 4 } }) === 7 &&
         attn.body.includes('disk full') && stc.build_syncthing_url(cfg, '/scan') === 'https://127.0.0.1:8384/scan' &&
         stc.expand_home_path('~/Sync', '/home/a') === '/home/a/Sync' && !stc.parse_syncthing_config('<gui/>'), 'syncthing');
-    const oc = stc.parse_openclaw_health('{"status":"ok","summary":"Clean","checks":[{"name":"CPU","status":"ok"}]}');
-    const st = stc.parse_openclaw_shell_state('{"state":"attention","active_tasks":0,"dashboard_url":"https://h.ts.net/oc",' +
-        '"last_reply":"**Hello** `world`","attention":[{"id":"1","kind":"approval","title":"Approve","body":"ssh box"}]}');
-    const s = stc.summarize_openclaw_state;
-    const [o0, oa, ow, oi, od] = [s(false, st, oc), s(true, st, oc), s(true, { ...st, attention: [], active_tasks: 1 }),
-        s(true, { ...st, attention: [] }, oc), s(true, null, stc.parse_openclaw_health('{"status":"critical"}'))];
-    assert(o0.needs_attention && oa.needs_attention && oa.title.includes('Needs Approval (1)') && ow.state === 'working' &&
-        !oi.needs_attention && oi.last_reply === 'Hello world' && oi.dashboard_url === 'https://h.ts.net/oc' && od.degraded &&
-        !stc.parse_openclaw_shell_state('{bad') && ['javascript:x', 'https://evil.com/x'].every((u) =>
-            stc.normalize_openclaw_url(u).endsWith(':18789/')) && !stc.normalize_openclaw_url('http://evil.com/', '', true) &&
-        stc.normalize_openclaw_url('https://openclaw.clownhouse.io/', '', true).includes('clownhouse.io'), 'openclaw');
     const [r1, r2] = ['HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}',
         'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n1\r\n!\r\n0\r\n\r\n'].map(sp.decode_http_response);
     const [su_up, su_ok] = [sp.summarize_sysupdate_state('47.0', '48.0', ['d']), sp.summarize_sysupdate_state('48.0', '', [])];
@@ -239,7 +228,7 @@ async function verify_gtk_and_watcher(ext_settings, s, tmp_dir) {
             { getSettings: () => ext_settings }).fillPreferencesWindow(win);
         roots.push(win);
     } catch (e) { if (!String(e).includes('Typelib file for namespace')) throw e; }
-    const s_labels = ['Show Syncthing Indicator', 'OpenClaw Connection', 'Gateway Health URL', 'Watched Systemd Units'];
+    const s_labels = ['Show Syncthing Indicator', 'Watched Systemd Units'];
     assert(s_labels.every((lbl) => check_labels(roots[3], Gtk, lbl)), 'Services labels missing');
     for (const root of roots) check_labels(root, Gtk);
     for (const [obj, sig] of sigs) obj.disconnect(sig);

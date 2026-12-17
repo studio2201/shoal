@@ -212,10 +212,7 @@ function verify_tray_source_invariants() {
         read('shell/ui/settings/services_page.js').includes('Show Caffeine Keep-Awake Indicator'), 'prefs');
     assert(read('shell/ui/services/service_base.js').includes('this._opts.on_menu_open?.(btn.menu)'), 'srv menu');
     has(read('shell/ui/services/sysupdate_indicator.js'), ['JobRemoved', 'Acquire', 'Install'], 'sysupdate');
-    has(read('shell/ui/services/tailscale_indicator.js'), ['openclaw_gateway_url', '/health',
-        'openclaw_service_unit', 'shell-state.json', 'tray-bridge.sock', 'on_primary_click', 'Dismiss All'], 'openclaw');
     has(read('shell/ui/services/podman_indicator.js'), ['statusArea?.tile', 'Hide in Tray Drawer'], 'tile_tray');
-    assert(read('shell/icons/tray-openclaw-symbolic.svg').includes('<svg'), 'openclaw icon');
 }
 function verify_installed_layout() {
     const dist = GLib.build_filenamev([REPO_ROOT, 'dist']);

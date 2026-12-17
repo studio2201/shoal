@@ -20,8 +20,6 @@ const SERVICE_TOGGLES = Object.freeze([
         'Watch selected user and system systemd units and control their state'],
     ['show-caffeine-indicator', 'show_caffeine_indicator', 'Show Caffeine Keep-Awake Indicator',
         'One-click top-bar inhibitor to keep display and system awake'],
-    ['show-openclaw-indicator', 'show_openclaw_indicator', 'Show OpenClaw System Health Indicator',
-        'Monitor OpenClaw gateway status, health checks, and local service controls'],
     ['show-tile-in-tray', 'show_tile_in_tray', 'Integrate Tile into Tray Tray',
         'Adopt the Tile auto-tiler top-bar icon into Tray layout, compact spacing, and drawer'],
 ]);
@@ -107,31 +105,6 @@ function add_units_group(page, settings) {
     return rebuild_unit_rows;
 }
 
-const OPENCLAW_FIELDS = Object.freeze([
-    ['openclaw-gateway-url', 'openclaw_gateway_url', 'Gateway Health URL'],
-    ['openclaw-dashboard-url', 'openclaw_dashboard_url', 'Dashboard Web URL (Optional)'],
-    ['openclaw-service-unit', 'openclaw_service_unit', 'Local Systemd Unit'],
-]);
-
-function add_openclaw_group(page, settings) {
-    const group = new Adw.PreferencesGroup({
-        title: 'OpenClaw Connection',
-        description: 'Configure gateway health URL (loopback or HTTPS), web dashboard URL, and local systemd unit',
-    });
-    const entries = new Map();
-    for (const [key, prop, title] of OPENCLAW_FIELDS) {
-        const row = new Adw.EntryRow({ title, text: settings[prop](), show_apply_button: true });
-        row.connect('apply', () => {
-            settings[`set_${prop}`](row.get_text());
-            const norm = settings[prop]();
-            if (row.get_text() !== norm) row.set_text(norm);
-        });
-        group.add(row);
-        entries.set(key, [prop, row]);
-    }
-    page.add(group);
-    return entries;
-}
 
 export function build_services_page(ext_settings, settings, signals) {
     const page = new Adw.PreferencesPage({
@@ -139,23 +112,15 @@ export function build_services_page(ext_settings, settings, signals) {
         icon_name: 'system-run-symbolic',
     });
     const switches = add_services_group(page, settings);
-    const oc_entries = add_openclaw_group(page, settings);
     const rebuild_units = add_units_group(page, settings);
     const sync_services = () => {
         for (const [prop, sw] of switches.values()) {
             const val = settings[prop]();
             if (sw.active !== val) sw.active = val;
         }
-        for (const [prop, row] of oc_entries.values()) {
-            const val = settings[prop]();
-            if (row.get_text() !== val) row.set_text(val);
-        }
         rebuild_units();
     };
     for (const [key] of SERVICE_TOGGLES) {
-        signals.push([ext_settings, ext_settings.connect(`changed::${key}`, sync_services)]);
-    }
-    for (const [key] of OPENCLAW_FIELDS) {
         signals.push([ext_settings, ext_settings.connect(`changed::${key}`, sync_services)]);
     }
     signals.push([ext_settings, ext_settings.connect('changed::watched-systemd-units', sync_services)]);
