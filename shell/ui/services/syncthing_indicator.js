@@ -92,7 +92,7 @@ export class SyncthingIndicator {
             if (!msg) return resolve(null);
             msg.get_request_headers().append('X-API-Key', this._config.api_key);
             const cid = this._config.tls && this._config.is_loopback
-                ? msg.connect('accept-certificate', () => true)
+                ? msg.connect('accept-certificate', (_m, cert, _errors) => this._accept_cert(cert))
                 : 0;
             return this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, cancel, (sess, res) => {
                 if (cid) disconnect_signal(msg, cid);
@@ -107,6 +107,21 @@ export class SyncthingIndicator {
                 }
             });
         });
+    }
+    _accept_cert(cert) {
+        // Loopback-only TLS, with trust-on-first-use pinning: the first certificate seen is
+        // pinned to GSettings; afterwards only a matching fingerprint is accepted.
+        try {
+            const fp = GLib.compute_checksum_for_data(GLib.ChecksumType.SHA256, cert.certificate);
+            const pinned = this._settings.syncthing_cert_pin();
+            if (pinned) return pinned === fp;
+            this._settings.set_syncthing_cert_pin(fp);
+            console.warn('[tray] Pinned Syncthing API certificate (trust-on-first-use):', fp);
+            return true;
+        } catch (err) {
+            console.warn('[tray] Could not evaluate Syncthing certificate, rejecting:', err);
+            return false;
+        }
     }
     _stop_spin_now() {
         this._spinning = false;

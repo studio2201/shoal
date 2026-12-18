@@ -180,6 +180,7 @@ export class DBusMenuClient {
             new GLib.Variant('(isvu)', [item_id, event_id, new GLib.Variant('i', 0), ts]),
             null, Gio.DBusCallFlags.NO_AUTO_START, 1500, this.cancellable,
             (conn, res) => {
+                if (this._destroyed || this.cancellable?.is_cancelled()) return;
                 try {
                     conn.call_finish(res);
                 } catch (err) {

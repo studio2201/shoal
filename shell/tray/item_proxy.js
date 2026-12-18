@@ -86,7 +86,6 @@ export class ItemProxy {
             this._fetch_ayatana_label();
             return;
         }
-        if (sig === 'NewIconThemePath') this._pending_icon_rev = true;
         this._schedule_refresh();
     }
 

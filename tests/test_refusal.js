@@ -147,7 +147,7 @@ function verify_boundaries_and_invariants() {
         'Derived from Ubuntu AppIndicator Support', 'org.kde.StatusNotifierWatcher',
         'org.freedesktop.StatusNotifierWatcher', '[tray] sni-refresh', '[tray] dbusmenu-reload',
         '"51"', '"settings-schema": "org.gnome.shell.extensions.tray"',
-        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.13.0', '"name": "Studio 2201: Tray (System Tray)"',
+        'name="tray-pos"', 'name="attention-color-rgba"', 'v1.13.1', '"name": "Studio 2201: Tray (System Tray)"',
         'Sync Color Across Suite', 'sync_color_across_suite', 'BORDER_PRESETS',
         'this.unload_theme()', 'load_stylesheet(file)', 'Support &amp; Community',
         'NewMenu', 'NewIconThemePath', 'MAX_PATH_CACHE = 128', 'clear_icon_path_cache()',

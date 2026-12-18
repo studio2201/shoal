@@ -1,6 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Embedded D-Bus XML introspection spec, SNI service address parser, and ARGB32-to-RGBA helpers.
 
+// GJS does not expose Gio.dbus_is_name()/dbus_is_object_path(), so validate with the
+// D-Bus specification regexes (well-known names need a dot, unique names start with ':').
+const DBUS_ELEMENT = '[A-Za-z0-9_]';
+const DBUS_WELL_KNOWN_RX = new RegExp(`^[A-Za-z_-]([A-Za-z0-9_-]*\\.)+[A-Za-z0-9_-]+$`);
+const DBUS_UNIQUE_RX = new RegExp(`^:(${DBUS_ELEMENT}+\\.)*${DBUS_ELEMENT}+$`);
+const DBUS_OBJECT_PATH_RX = new RegExp(`^/(${DBUS_ELEMENT}+/)*(${DBUS_ELEMENT}+)?$`);
+
+export function is_valid_dbus_name(name) {
+    return typeof name === 'string' && (DBUS_WELL_KNOWN_RX.test(name) || DBUS_UNIQUE_RX.test(name));
+}
+
+export function is_valid_dbus_object_path(path) {
+    return typeof path === 'string' && DBUS_OBJECT_PATH_RX.test(path);
+}
+
 const watcher_iface = (name) => `<interface name="${name}">
     <method name="RegisterStatusNotifierItem"><arg type="s" direction="in" name="service"/></method>
     <method name="RegisterStatusNotifierHost"><arg type="s" direction="in" name="service"/></method>
@@ -25,7 +40,8 @@ export function is_sni_scan_name(name) {
 }
 
 export function is_valid_dbus_menu_path(path) {
-    return Boolean(path && path !== '/' && path !== '/NO_DBUSMENU');
+    return typeof path === 'string' && path !== '/' && path !== '/NO_DBUSMENU'
+        && is_valid_dbus_object_path(path);
 }
 
 export function strip_mnemonic_underscores(label) {
@@ -69,6 +85,9 @@ export function parse_sni_service(service_or_path, sender = '') {
     }
 
     if (!bus_name) return null;
+    // The service string comes from untrusted D-Bus peers; reject malformed names/paths
+    // before they reach signal subscriptions or method calls.
+    if (!is_valid_dbus_name(bus_name) || !is_valid_dbus_object_path(obj_path)) return null;
     return { bus_name, obj_path };
 }
 

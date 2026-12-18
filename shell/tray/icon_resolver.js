@@ -18,10 +18,10 @@ const ICON_SUBDIRS = Object.freeze(['', 'hicolor/scalable/apps', 'hicolor/symbol
     'hicolor/24x24/apps', 'hicolor/16x16/apps', 'hicolor/48x48/status', 'hicolor/32x32/status',
     'hicolor/24x24/status', 'hicolor/16x16/status']);
 const MAX_PATH_CACHE = 128;
+const MAX_ICON_FILE_BYTES = 8 * 1024 * 1024; // cap for untrusted SNI absolute icon paths
 const PATH_CACHE = new Map();
 const PROXY_ICON_REV = new WeakMap();
-let ICON_THEME = null;
-let ICON_THEME_GEN = 0;
+let ICON_THEME = null; let ICON_THEME_GEN = 0;
 
 export function clear_icon_path_cache() {
     PATH_CACHE.clear();
@@ -31,17 +31,22 @@ export function clear_icon_path_cache() {
 
 function has_themed_icon(name, force_rescan = false) {
     if (!ICON_THEME) ICON_THEME = new St.IconTheme();
-    if (force_rescan) ICON_THEME.rescan_if_needed();
-    if (ICON_THEME.has_icon(name)) return true;
-    if (!force_rescan && ICON_THEME.rescan_if_needed()) return ICON_THEME.has_icon(name);
-    return false;
+    if (force_rescan) ICON_THEME.rescan_if_needed(); // only rescan on icon-revision change
+    return ICON_THEME.has_icon(name);
+}
+
+function load_capped_file_icon(path) {
+    const file = GLib.file_test(path, GLib.FileTest.IS_REGULAR) ? Gio.File.new_for_path(path) : null;
+    try {
+        const info = file?.query_info('standard::size', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+        if (info && Number(info.get_size()) <= MAX_ICON_FILE_BYTES) return file;
+    } catch (_e) { /* unreadable */ }
+    return null;
 }
 
 function find_theme_file(theme_path, icon_name, icon_rev = 0) {
     if (!icon_name) return null;
-    if (icon_name.startsWith('/')) {
-        return GLib.file_test(icon_name, GLib.FileTest.IS_REGULAR) ? Gio.File.new_for_path(icon_name) : null;
-    }
+    if (icon_name.startsWith('/')) return load_capped_file_icon(icon_name);
     if (!theme_path) return null;
     const cache_key = `${theme_path}\0${icon_name}`;
     if (PATH_CACHE.has(cache_key)) {

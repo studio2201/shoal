@@ -143,6 +143,18 @@ export class ExtensionSettings {
         }
     }
 
+    syncthing_cert_pin() {
+        if (!this._cache.has('syncthing-cert-pin')) {
+            this._cache.set('syncthing-cert-pin', this.ext.get_string('syncthing-cert-pin'));
+        }
+        return this._cache.get('syncthing-cert-pin');
+    }
+
+    set_syncthing_cert_pin(v) {
+        const next = typeof v === 'string' ? v : '';
+        if (this.ext.get_string('syncthing-cert-pin') !== next) this.ext.set_string('syncthing-cert-pin', next);
+    }
+
     _normalize_strv(list, norm_fn) {
         const seen = new Set();
         const out = [];

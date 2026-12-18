@@ -5,9 +5,9 @@
     "url": "https://github.com/studio2201/tray",
     "settings-schema": "org.gnome.shell.extensions.tray",
     "gettext-domain": "tray@studio2201.github.io",
-    "version-name": "1.13.0",
+    "version-name": "1.13.1",
     "shell-version": [
         "51"
     ],
-    "version": 230
+    "version": 231
 }
